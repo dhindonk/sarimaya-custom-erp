@@ -1,0 +1,38 @@
+import frappe
+
+LEGACY_METHOD_MAP = {
+    "get_user_profile": "custom_erp.api.pos.get_user_profile",
+    "custom_get_products": "custom_erp.api.pos.custom_get_products",
+    "owner_dashboard": "custom_erp.api.owner.owner_dashboard",
+    "owner_product_detail": "custom_erp.api.owner.owner_product_detail",
+    "owner_invoices": "custom_erp.api.owner.owner_invoices",
+    "owner_invoice_detail": "custom_erp.api.owner.owner_invoice_detail",
+    "export_data": "custom_erp.api.owner.export_data",
+    "export_owner_excel": "custom_erp.api.owner_export.export_owner_excel",
+    "export_owner_pdf": "custom_erp.api.owner_export.export_owner_pdf",
+    "get_courier_items": "custom_erp.api.stock.get_courier_items",
+    "custom_create_stock_entry": "custom_erp.api.stock.custom_create_stock_entry",
+    "get_stock_entry_history": "custom_erp.api.stock.get_stock_entry_history",
+    "custom_stock_entry_detail": "custom_erp.api.stock.custom_stock_entry_detail",
+    "custom_submit_stock_entry": "custom_erp.api.stock.custom_submit_stock_entry",
+}
+
+
+def rewrite_legacy_api_path():
+    """Rewrite short /api/method/<name> paths to custom_erp Python endpoints."""
+    req = getattr(frappe.local, "request", None)
+    if not req:
+        return
+
+    path = req.path or ""
+    if not path.startswith("/api/method/"):
+        return
+
+    method_name = path[len("/api/method/"):].strip("/")
+    target = LEGACY_METHOD_MAP.get(method_name)
+    if not target:
+        return
+
+    req.environ["PATH_INFO"] = f"/api/method/{target}"
+    if frappe.form_dict.get("cmd") == method_name:
+        frappe.form_dict["cmd"] = target

@@ -1,0 +1,378 @@
+[
+  {
+    "doctype": "Role Profile",
+    "name": "Cashier",
+    "role_profile": "Cashier",
+    "roles": [
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Sales User"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Sales Master Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Stock User"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Accounts User"
+      }
+    ]
+  },
+  {
+    "doctype": "Role Profile",
+    "name": "Courier",
+    "role_profile": "Courier",
+    "roles": [
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Stock User"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Stock Manager"
+      }
+    ]
+  },
+  {
+    "doctype": "Role Profile",
+    "name": "Owner",
+    "role_profile": "Owner",
+    "roles": [
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Accounts Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Analytics"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Sales Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Stock Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Purchase Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Manufacturing Manager"
+      }
+    ]
+  },
+  {
+    "doctype": "Role Profile",
+    "name": "Administrator",
+    "role_profile": "Administrator",
+    "roles": [
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Academics User"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Accounts Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Accounts User"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Administrator"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Analytics"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Auditor"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Customer"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Dashboard Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Delivery Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Delivery User"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Desk User"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Employee"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Fleet Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Fulfillment User"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "HR Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "HR User"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Inbox User"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Item Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Knowledge Base Contributor"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Knowledge Base Editor"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Maintenance Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Maintenance User"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Manufacturing Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Manufacturing User"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Marketing Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Newsletter Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Prepared Report User"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Projects Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Projects User"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Purchase Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Purchase Master Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Purchase User"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Quality Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Report Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Sales Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Sales Master Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Sales User"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Script Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Stock Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Stock User"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Supplier"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Support Team"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "System Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Translator"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Website Manager"
+      },
+      {
+        "doctype": "Has Role",
+        "parentfield": "roles",
+        "parenttype": "Role Profile",
+        "role": "Workspace Manager"
+      }
+    ]
+  }
+]

@@ -1,0 +1,485 @@
+[
+  {
+    "doctype": "Module Profile",
+    "name": "Module - Cashier",
+    "module_profile_name": "Module - Cashier",
+    "block_modules": [
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Accounts"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Assets"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Automation"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Bulk Transaction"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Buying"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "CRM"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Communication"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Custom"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "EDI"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "ERPNext Integrations"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Email"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Geo"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Integrations"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Maintenance"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Manufacturing"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Portal"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Projects"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Quality Management"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Regional"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Setup"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Subcontracting"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Support"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Telephony"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Utilities"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Website"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Workflow"
+      }
+    ]
+  },
+  {
+    "doctype": "Module Profile",
+    "name": "Module - Courier",
+    "module_profile_name": "Module - Courier",
+    "block_modules": [
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Accounts"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Assets"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Automation"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Bulk Transaction"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Buying"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "CRM"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Communication"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Contacts"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Custom"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "EDI"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "ERPNext Integrations"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Email"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Geo"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Integrations"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Maintenance"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Manufacturing"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Portal"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Printing"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Projects"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Quality Management"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Regional"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Selling"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Setup"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Subcontracting"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Support"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Telephony"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Utilities"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Website"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Workflow"
+      }
+    ]
+  },
+  {
+    "doctype": "Module Profile",
+    "name": "Module - Owner",
+    "module_profile_name": "Module - Owner",
+    "block_modules": [
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Assets"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Automation"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Bulk Transaction"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "CRM"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Communication"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Custom"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "EDI"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "ERPNext Integrations"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Email"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Geo"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Integrations"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Maintenance"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Portal"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Projects"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Quality Management"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Regional"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Subcontracting"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Support"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Telephony"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Utilities"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Website"
+      },
+      {
+        "doctype": "Block Module",
+        "parentfield": "block_modules",
+        "parenttype": "Module Profile",
+        "module": "Workflow"
+      }
+    ]
+  }
+]
