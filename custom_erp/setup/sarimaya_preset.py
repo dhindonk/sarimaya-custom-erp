@@ -156,3 +156,138 @@ def run(company=None, branches=None, default_password=None):
     result["users"] = users_created
     result["pos_configured"] = pos_configured
     return result
+
+
+def seed_stock(target_menu_qty=100, branches=None, company=None, top_up=True, dry_run=False):
+    """Create Material Receipt Stock Entry per branch so every menu has at least `target_menu_qty` portions.
+
+    For Product Bundles, computes component_qty = target_menu_qty * max(bundle_item.qty)
+    so components with qty > 1 (e.g. 4 pcs per portion) receive 100 * 4 = 400.
+    """
+    target_qty = float(target_menu_qty or 100)
+    target_branches = branches or SARIMAYA_BRANCHES
+    if isinstance(target_branches, str):
+        import json
+        target_branches = json.loads(target_branches)
+
+    resolved_company = (
+        company
+        or frappe.defaults.get_global_default("company")
+        or frappe.db.get_value("Company", {}, "name")
+    )
+    abbr = frappe.db.get_value("Company", resolved_company, "abbr") if resolved_company else None
+
+    # Preload all Product Bundle items
+    bundle_rows = frappe.get_all(
+        "Product Bundle Item",
+        fields=["parent", "item_code", "qty"],
+    )
+    bundle_map = {}
+    for row in bundle_rows:
+        bundle_map.setdefault(row.parent, []).append(row)
+
+    results = []
+    for branch in target_branches:
+        wh_name = f"WH - {branch} - {abbr}" if abbr else f"WH - {branch}"
+        if not frappe.db.exists("Warehouse", wh_name):
+            results.append({"branch": branch, "status": "skipped", "reason": f"Warehouse {wh_name} not found"})
+            continue
+
+        # Collect branch items from POS Profile item_groups or "<Branch> - %" item groups
+        pos_name = f"POS - {branch}"
+        item_groups = []
+        if frappe.db.exists("POS Profile", pos_name):
+            item_groups = frappe.get_all("POS Item Group", filters={"parent": pos_name}, pluck="item_group")
+        if not item_groups:
+            item_groups = frappe.get_all(
+                "Item Group", filters=[["name", "like", f"{branch} - %"]], pluck="name"
+            )
+
+        branch_items = []
+        if item_groups:
+            branch_items = frappe.get_all(
+                "Item",
+                filters={"disabled": 0, "item_group": ["in", item_groups]},
+                fields=["name", "is_stock_item", "stock_uom"],
+            )
+
+        required_qty = {}
+        for it in branch_items:
+            code = it.name
+            if code in bundle_map:
+                for comp in bundle_map[code]:
+                    comp_code = comp.item_code
+                    if not frappe.db.get_value("Item", comp_code, "is_stock_item"):
+                        continue
+                    needed = target_qty * float(comp.qty or 1)
+                    if needed > required_qty.get(comp_code, 0):
+                        required_qty[comp_code] = needed
+            elif it.is_stock_item:
+                if target_qty > required_qty.get(code, 0):
+                    required_qty[code] = target_qty
+
+        # Check current Bin stock if top_up=True
+        bin_map = {}
+        if top_up and required_qty:
+            bins = frappe.get_all(
+                "Bin",
+                filters={"warehouse": wh_name, "item_code": ["in", list(required_qty.keys())]},
+                fields=["item_code", "actual_qty"],
+            )
+            bin_map = {b.item_code: float(b.actual_qty or 0) for b in bins}
+
+        items_to_receive = []
+        for comp_code, needed in sorted(required_qty.items()):
+            current = bin_map.get(comp_code, 0.0) if top_up else 0.0
+            add_qty = max(0.0, needed - current)
+            if add_qty > 0:
+                uom = frappe.db.get_value("Item", comp_code, "stock_uom") or "Nos"
+                items_to_receive.append(
+                    {
+                        "item_code": comp_code,
+                        "qty": add_qty,
+                        "uom": uom,
+                        "conversion_factor": 1.0,
+                        "t_warehouse": wh_name,
+                        "allow_zero_valuation_rate": 1,
+                    }
+                )
+
+        if dry_run or not items_to_receive:
+            results.append(
+                {
+                    "branch": branch,
+                    "warehouse": wh_name,
+                    "status": "dry_run" if dry_run else "up_to_date",
+                    "items_count": len(items_to_receive),
+                    "sample": items_to_receive[:5],
+                }
+            )
+            continue
+
+        se = frappe.get_doc(
+            {
+                "doctype": "Stock Entry",
+                "purpose": "Material Receipt",
+                "stock_entry_type": "Material Receipt",
+                "to_warehouse": wh_name,
+                "company": resolved_company,
+                "remarks": f"Initial stock seed ({int(target_qty)} menu portions) for {branch}",
+                "items": items_to_receive,
+            }
+        )
+        se.insert(ignore_permissions=True)
+        se.submit()
+        results.append(
+            {
+                "branch": branch,
+                "warehouse": wh_name,
+                "status": "submitted",
+                "stock_entry": se.name,
+                "items_count": len(items_to_receive),
+            }
+        )
+
+    if not dry_run:
+        frappe.db.commit()
+    return results
