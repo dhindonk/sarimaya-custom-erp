@@ -1,0 +1,332 @@
+[
+  {
+    "prod_code": "SNCK-KERUPUK",
+    "base_item_code": "KERUPUK",
+    "item_name": "Kerupuk 5 / Pack",
+    "filename": "KERUPUK__5__Pack.png"
+  },
+  {
+    "prod_code": "SNCK-RENGGINANG",
+    "base_item_code": "RENGGINANG",
+    "item_name": "Rengginang Renyah",
+    "filename": "Rengginang_Renyah.jpeg"
+  },
+  {
+    "prod_code": "MENU-SAMBAL-TERASI-KLIP-GRB",
+    "base_item_code": "SAMBAL-TERASI-KLIP",
+    "item_name": "Sambal Terasi Klip",
+    "filename": "sambal klipf509ec074e2467b1cb.jpeg"
+  },
+  {
+    "prod_code": "MENU-SAMBAL-TERASI-KLIP-SHP",
+    "base_item_code": "SAMBAL-TERASI-KLIP",
+    "item_name": "Sambal Terasi Klip",
+    "filename": "sambal klipf509ec074e24.jpeg"
+  },
+  {
+    "prod_code": "MENU-SAMBAL-TERASI-KLIP-GFD",
+    "base_item_code": "SAMBAL-TERASI-KLIP",
+    "item_name": "Sambal Terasi Klip",
+    "filename": "sambal klipf509ec.jpeg"
+  },
+  {
+    "prod_code": "MENU-SAMBAL-TERASI-KLIP",
+    "base_item_code": "SAMBAL-TERASI-KLIP",
+    "item_name": "Sambal Terasi Klip",
+    "filename": "sambal klip.jpeg"
+  },
+  {
+    "prod_code": "SNCK-PISANG",
+    "base_item_code": "PISANG",
+    "item_name": "Keripik Pisang",
+    "filename": "Keripik_Pisang.jpeg"
+  },
+  {
+    "prod_code": "SNCK-SINGKONG",
+    "base_item_code": "SINGKONG",
+    "item_name": "Keripik Singkong",
+    "filename": "Keripik_Singkong.jpeg"
+  },
+  {
+    "prod_code": "BVRG-ES-TEH-MANIS",
+    "base_item_code": "ES-TEH-MANIS",
+    "item_name": "Es Teh Manis",
+    "filename": "Es_Teh_Manis.jpeg"
+  },
+  {
+    "prod_code": "BVRG-JUS-NAGA",
+    "base_item_code": "JUS-NAGA",
+    "item_name": "Jus Buah Naga Merah",
+    "filename": "Jus_buah_Naga_Merah.jpeg"
+  },
+  {
+    "prod_code": "BVRG-JUS-MANGGA",
+    "base_item_code": "JUS-MANGGA",
+    "item_name": "Juice Mangga",
+    "filename": "Juice_Mangga.jpeg"
+  },
+  {
+    "prod_code": "BVRG-JUS-JAMBU",
+    "base_item_code": "JUS-JAMBU",
+    "item_name": "Jus Jambu",
+    "filename": "Jus_Jambu.jpeg"
+  },
+  {
+    "prod_code": "BVRG-JUS-SIRSAK",
+    "base_item_code": "JUS-SIRSAK",
+    "item_name": "Jus Sirsak",
+    "filename": "Jus_Sirsak.png"
+  },
+  {
+    "prod_code": "BVRG-JUS-STRAWBERRY",
+    "base_item_code": "JUS-STRAWBERRY",
+    "item_name": "Jus Strawberry",
+    "filename": "Jus_Strawberry.jpeg"
+  },
+  {
+    "prod_code": "BVRG-JUS-KEMANG",
+    "base_item_code": "JUS-KEMANG",
+    "item_name": "Jus Kemang (seasonal)",
+    "filename": "Jus_Kemang_(Seasonal).jpeg"
+  },
+  {
+    "prod_code": "PWOW-AB-REMPAH-MANIS",
+    "base_item_code": "AB-REMPAH-MANIS",
+    "item_name": "Paket WOW AB Rempah Manis + Sayur Asem",
+    "filename": "Paket_WOW_Ayam_Bakar__+_SAYUR_ASEM.jpeg"
+  },
+  {
+    "prod_code": "PWOW-AB-BUMBU-PEDAS",
+    "base_item_code": "AB-BUMBU-PEDAS",
+    "item_name": "Paket WOW AB Bumbu Pedas + Sayur Asem",
+    "filename": "Paket_WOW_Ayam_Bakar__+_SAYUR_ASEM.jpeg"
+  },
+  {
+    "prod_code": "PWOW-AB-PEDAS-MANIS",
+    "base_item_code": "AB-PEDAS-MANIS",
+    "item_name": "Paket WOW AB Pedas Manis + Sayur Asem",
+    "filename": "Paket_WOW_Ayam_Bakar__+_SAYUR_ASEM.jpeg"
+  },
+  {
+    "prod_code": "PWOW-PARU-GORENG",
+    "base_item_code": "PARU-GORENG",
+    "item_name": "Paket WOW Paru Goreng + Sayur Asem",
+    "filename": "Paket_WOW_Paru_Goreng_+_SAYUR_ASEM.jpeg"
+  },
+  {
+    "prod_code": "MENU-PEPES-AYAM",
+    "base_item_code": "PEPES-AYAM",
+    "item_name": "Pepes Ayam Kemangi",
+    "filename": "Pepes_Ayam_Kemangi.jpeg"
+  },
+  {
+    "prod_code": "PKM-EMPAL-GEPUK",
+    "base_item_code": "EMPAL-GEPUK",
+    "item_name": "Paket Komplit Empal Gepuk",
+    "filename": "Paket_Komplit_Empal_Gepuk.jpeg"
+  },
+  {
+    "prod_code": "PKM-PEPES-IKAN",
+    "base_item_code": "PEPES-IKAN",
+    "item_name": "Paket Komplit Pepes Ikan Duri Lunak",
+    "filename": "Paket_Komplit_Pepes_Ikan_Duri_Lunak.jpeg"
+  },
+  {
+    "prod_code": "PKM-IKAN-NILA-GORENG",
+    "base_item_code": "IKAN-NILA-GORENG",
+    "item_name": "Paket Komplit Ikan Nila Goreng",
+    "filename": "Paket_Komplit_Ikan_Nila_Goreng.jpeg"
+  },
+  {
+    "prod_code": "PKM-AB-PEDAS-MANIS",
+    "base_item_code": "AB-PEDAS-MANIS",
+    "item_name": "Paket Komplit Ayam Bakar Pedas Manis",
+    "filename": "Paket_Komplit_Ayam_Bakar_Pedas_Manis.jpeg"
+  },
+  {
+    "prod_code": "PKM-AB-REMPAH-MANIS",
+    "base_item_code": "AB-REMPAH-MANIS",
+    "item_name": "Paket Komplit Ayam Bakar Rempah Manis",
+    "filename": "Paket_Komplit_Ayam_Bakar_Rempah_Manis.jpeg"
+  },
+  {
+    "prod_code": "PKM-AB-BUMBU-PEDAS",
+    "base_item_code": "AB-BUMBU-PEDAS",
+    "item_name": "Paket Komplit Ayam Bakar Bumbu Pedas",
+    "filename": "Paket_Komplit_Ayam_Bakar_Bumbu_Pedas.jpeg"
+  },
+  {
+    "prod_code": "PKM-AYAM-GORENG",
+    "base_item_code": "AYAM-GORENG",
+    "item_name": "Paket Komplit Ayam Goreng Serundeng",
+    "filename": "Paket_Komplit_Ayam_Goreng_Serundeng.jpeg"
+  },
+  {
+    "prod_code": "PKM-PARU-GORENG",
+    "base_item_code": "PARU-GORENG",
+    "item_name": "Paket Komplit Paru Goreng",
+    "filename": "Paket_Komplit_Paru_Goreng.jpeg"
+  },
+  {
+    "prod_code": "MENU-TEMPE-BACEM",
+    "base_item_code": "TEMPE-BACEM",
+    "item_name": "Tempe Bacem",
+    "filename": "Tempe_Bacem_-_Paket_4Pcs.jpeg"
+  },
+  {
+    "prod_code": "MENU-TAHU-GORENG",
+    "base_item_code": "TAHU-GORENG",
+    "item_name": "Tahu Goreng",
+    "filename": "Tahu_Goreng_-_Paket_4Pcs.jpeg"
+  },
+  {
+    "prod_code": "MENU-NASI-PUTIH",
+    "base_item_code": "NASI-PUTIH",
+    "item_name": "Nasi Putih",
+    "filename": "Nasi_Putih.jpeg"
+  },
+  {
+    "prod_code": "MENU-AYAM-GORENG",
+    "base_item_code": "AYAM-GORENG",
+    "item_name": "Ayam Goreng",
+    "filename": "Ayam_Goreng.jpeg"
+  },
+  {
+    "prod_code": "MENU-AB-BUMBU-PEDAS",
+    "base_item_code": "AB-BUMBU-PEDAS",
+    "item_name": "Ayam Bakar Bumbu Pedas",
+    "filename": "Ayam_Bakar_Bumbu_Pedas.jpeg"
+  },
+  {
+    "prod_code": "MENU-AB-REMPAH-MANIS",
+    "base_item_code": "AB-REMPAH-MANIS",
+    "item_name": "Ayam Bakar Rempah Manis",
+    "filename": "Ayam_Bakar_Rempah_Manis.jpeg"
+  },
+  {
+    "prod_code": "MENU-AB-PEDAS-MANIS",
+    "base_item_code": "AB-PEDAS-MANIS",
+    "item_name": "Ayam Bakar Pedas Manis",
+    "filename": "Ayam_Bakar_Pedas_Manis.jpeg"
+  },
+  {
+    "prod_code": "MENU-EMPAL-GEPUK",
+    "base_item_code": "EMPAL-GEPUK",
+    "item_name": "Empal Gepuk",
+    "filename": "Empal_Gepuk.jpeg"
+  },
+  {
+    "prod_code": "MENU-PARU-GORENG",
+    "base_item_code": "PARU-GORENG",
+    "item_name": "Paru Goreng",
+    "filename": "Paru_Goreng.jpeg"
+  },
+  {
+    "prod_code": "MENU-IKAN-PESMOL",
+    "base_item_code": "IKAN-PESMOL",
+    "item_name": "Ikan Pesmol Bumbu Kuning",
+    "filename": "Pesmol_Ikan_bumbu_kuning.jpeg"
+  },
+  {
+    "prod_code": "MENU-IKAN-BAKAR",
+    "base_item_code": "IKAN-BAKAR",
+    "item_name": "Ikan Nila Bakar Bumbu Kecap",
+    "filename": "Ikan_Nila_Bakar_Bumbu_Kecap.jpeg"
+  },
+  {
+    "prod_code": "MENU-IKAN-GORENG",
+    "base_item_code": "IKAN-GORENG",
+    "item_name": "Ikan Nila Goreng",
+    "filename": "Ikan_Nila_Goreng.jpeg"
+  },
+  {
+    "prod_code": "MENU-COBEK-PEDA",
+    "base_item_code": "COBEK-PEDA",
+    "item_name": "Cobek Lauk Peda",
+    "filename": "Cobek_Lauk_Asin_Peda_per_Ekor.jpeg"
+  },
+  {
+    "prod_code": "MENU-PEPES-IKAN",
+    "base_item_code": "PEPES-IKAN",
+    "item_name": "Pepes Ikan Mas Duri Lunak",
+    "filename": "Pepes_Ikan_Mas_Duri_Lunak.jpeg"
+  },
+  {
+    "prod_code": "MENU-PEPES-TAHU",
+    "base_item_code": "PEPES-TAHU",
+    "item_name": "Pepes Tahu",
+    "filename": "Pepes_Tahu.jpeg"
+  },
+  {
+    "prod_code": "MENU-PEPES-ONCOM",
+    "base_item_code": "PEPES-ONCOM",
+    "item_name": "Pepes Oncom",
+    "filename": "Pepes_Oncom.jpeg"
+  },
+  {
+    "prod_code": "MENU-SAYUR-ASEM",
+    "base_item_code": "SAYUR-ASEM",
+    "item_name": "Sayur Asem",
+    "filename": "Sayur_Asem.jpeg"
+  },
+  {
+    "prod_code": "MENU-SAYUR-LODEH",
+    "base_item_code": "SAYUR-LODEH",
+    "item_name": "Sayur Lodeh",
+    "filename": "Sayur_Lodeh.jpeg"
+  },
+  {
+    "prod_code": "MENU-SUP-AYAM-REMPAH",
+    "base_item_code": "SUP-AYAM-REMPAH",
+    "item_name": "Sup Ayam Rempah Wangi",
+    "filename": "Sup_Ayam_Rempah_Wangi.jpeg"
+  },
+  {
+    "prod_code": "MENU-TUMIS-KANGKUNG",
+    "base_item_code": "TUMIS-KANGKUNG",
+    "item_name": "Tumis Kangkung",
+    "filename": "Tumisan_Kangkung.jpeg"
+  },
+  {
+    "prod_code": "MENU-TUMIS-TOGE-TAHU",
+    "base_item_code": "TUMIS-TOGE-TAHU",
+    "item_name": "Tumis Toge Tahu",
+    "filename": "Tumis_Toge_Tahu.jpeg"
+  },
+  {
+    "prod_code": "MENU-TUMIS-CUMI",
+    "base_item_code": "TUMIS-CUMI",
+    "item_name": "Tumis Cumi Cobek",
+    "filename": "Cumi_Tumis_Cobek.jpeg"
+  },
+  {
+    "prod_code": "MENU-TUMIS-ONCOM",
+    "base_item_code": "TUMIS-ONCOM",
+    "item_name": "Tumis Oncom",
+    "filename": "Tumis_Oncom_Leunca.jpeg"
+  },
+  {
+    "prod_code": "MENU-JENGKOL-SEMUR",
+    "base_item_code": "JENGKOL-SEMUR",
+    "item_name": "Jengkol Semur",
+    "filename": "Semur_Jengkol_-_4_Keping.jpeg"
+  },
+  {
+    "prod_code": "MENU-JENGKOL-BALADO",
+    "base_item_code": "JENGKOL-BALADO",
+    "item_name": "Jengkol Balado",
+    "filename": "Jengkol_Balado_-_4_Keping.jpeg"
+  },
+  {
+    "prod_code": "MENU-SAMBAL-TERASI",
+    "base_item_code": "SAMBAL-TERASI",
+    "item_name": "Sambal Terasi",
+    "filename": "Sambel_Terasi.jpeg"
+  },
+  {
+    "prod_code": "MENU-BAKWAN-JAGUNG",
+    "base_item_code": "BAKWAN-JAGUNG",
+    "item_name": "Bakwan Jagung",
+    "filename": "Bakwan Jagung - Paket 3Pcs.jpeg"
+  }
+]

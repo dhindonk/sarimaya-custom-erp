@@ -1,0 +1,9 @@
+Item Code,Item Group,Default Unit of Measure,Item Name,Maintain Stock,Allow Sales,Description
+BB-BERAS,Bahan Baku,Nos,Beras,1,0,
+BB-TEMPE,Bahan Baku,Nos,Tempe,1,0,
+BB-TAHU,Bahan Baku,Nos,Tahu,1,0,
+BB-PARU,Bahan Baku,Nos,Paru,1,0,
+MENU-NASI-PUTIH,Menu Satuan,Nos,Nasi Putih,0,1,<div><p>Nasi Putih alami dari pegunungan</p></div>
+MENU-TEMPE-BACEM,Menu Satuan,Nos,Tempe Bacem,0,1,
+MENU-TAHU-GORENG,Menu Satuan,Nos,Tahu Goreng,0,1,
+PKM-PARU-GORENG,Menu Paket,Nos,Paket Komplit Paru Goreng,0,1,Paket Komplit Paru Goreng

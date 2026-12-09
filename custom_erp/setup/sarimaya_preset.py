@@ -155,6 +155,7 @@ def run(company=None, branches=None, default_password=None):
     frappe.db.commit()
     result["users"] = users_created
     result["pos_configured"] = pos_configured
+    result["images"] = seed_item_images(only_default_variant=True, overwrite=False, dry_run=False)
     return result
 
 
@@ -291,3 +292,77 @@ def seed_stock(target_menu_qty=100, branches=None, company=None, top_up=True, dr
     if not dry_run:
         frappe.db.commit()
     return results
+
+
+def seed_item_images(only_default_variant=True, overwrite=False, dry_run=False):
+    """Assign bundled Item images from sarimaya_item_images.json by exact base_item_code or item_name.
+
+    By default, only updates default/Dine-In variants (-DIT or no channel suffix), skipping -GFD/-GRB/-SHP.
+    """
+    import json
+    import os
+    from custom_erp.api.pos import _extract_base_item_code, _extract_order_source_type
+
+    map_path = os.path.join(os.path.dirname(__file__), "sarimaya_item_images.json")
+    if not os.path.exists(map_path):
+        frappe.throw("sarimaya_item_images.json tidak ditemukan.")
+
+    with open(map_path, encoding="utf-8") as f:
+        mappings = json.load(f)
+
+    by_base = {}
+    by_name = {}
+    for m in mappings:
+        fname = m.get("filename")
+        if not fname:
+            continue
+        if m.get("base_item_code"):
+            by_base.setdefault(m["base_item_code"].upper(), fname)
+        if m.get("prod_code"):
+            by_base.setdefault(m["prod_code"].upper(), fname)
+        if m.get("item_name"):
+            by_name.setdefault(m["item_name"].strip().lower(), fname)
+
+    items = frappe.get_all(
+        "Item",
+        filters={"disabled": 0, "is_sales_item": 1},
+        fields=["name", "item_name", "image"],
+    )
+
+    matched = []
+    skipped_channel = 0
+    already_has_image = 0
+    unmatched = 0
+
+    for it in items:
+        source_type = _extract_order_source_type(it.name)
+        if only_default_variant and source_type != "dineIn":
+            skipped_channel += 1
+            continue
+
+        if it.image and not overwrite:
+            already_has_image += 1
+            continue
+
+        base = _extract_base_item_code(it.name).upper()
+        fname = by_base.get(it.name.upper()) or by_base.get(base) or by_name.get((it.item_name or "").strip().lower())
+        if not fname:
+            unmatched += 1
+            continue
+
+        img_url = f"/assets/custom_erp/images/items/{fname}"
+        matched.append({"item_code": it.name, "item_name": it.item_name, "image": img_url})
+        if not dry_run:
+            frappe.db.set_value("Item", it.name, "image", img_url, update_modified=False)
+
+    if not dry_run and matched:
+        frappe.db.commit()
+
+    return {
+        "status": "dry_run" if dry_run else "updated",
+        "matched_count": len(matched),
+        "skipped_channel_variants": skipped_channel,
+        "already_has_image": already_has_image,
+        "unmatched_count": unmatched,
+        "sample": matched[:15],
+    }
