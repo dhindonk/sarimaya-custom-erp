@@ -179,6 +179,28 @@ def cleanup_unused_modes_of_payment():
     return deleted
 
 
+def ensure_pos_settings():
+    """Set POS Settings 'Invoice Type Created via POS Screen' to 'POS Invoice'."""
+    if frappe.db.exists("DocType", "POS Settings"):
+        meta = frappe.get_meta("POS Settings")
+        if meta.has_field("invoice_type"):
+            frappe.db.set_single_value("POS Settings", "invoice_type", "POS Invoice")
+            return "POS Invoice"
+    return None
+
+
+def ensure_pos_invoice_delete_permission():
+    """Allow Cashier roles (Accounts User, Sales User) to delete draft POS Invoices (level 0)."""
+    from frappe.permissions import update_permission_property
+
+    updated = []
+    for role in ("Accounts User", "Sales User"):
+        if frappe.db.exists("Role", role):
+            update_permission_property("POS Invoice", role, 0, "delete", 1)
+            updated.append(role)
+    return updated
+
+
 def seed_modes_of_payment(modes=None, company=None):
     """Ensure standard payment methods exist and have a default account for the company."""
     company = _resolve_company(company)
@@ -307,6 +329,8 @@ def run(company=None, branches=None, cleanup_item_groups=True):
     deleted_warehouses = cleanup_default_warehouses(company=company)
     deleted_stock_entry_types = cleanup_stock_entry_types()
     deleted_modes = cleanup_unused_modes_of_payment()
+    pos_invoice_type = ensure_pos_settings()
+    pos_delete_roles = ensure_pos_invoice_delete_permission()
     write_off_account = ensure_pos_write_off_account(company=company)
     modes = seed_modes_of_payment(company=company)
     customer_groups = seed_customer_groups()
@@ -318,6 +342,8 @@ def run(company=None, branches=None, cleanup_item_groups=True):
         "deleted_default_warehouses": deleted_warehouses,
         "deleted_stock_entry_types": deleted_stock_entry_types,
         "deleted_modes_of_payment": deleted_modes,
+        "pos_settings_invoice_type": pos_invoice_type,
+        "pos_invoice_delete_roles": pos_delete_roles,
         "write_off_account": write_off_account,
         "modes_created": modes,
         "customer_groups_created": customer_groups,
