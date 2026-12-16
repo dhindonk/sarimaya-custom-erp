@@ -15,6 +15,9 @@ LEGACY_METHOD_MAP = {
     "get_stock_entry_history": "custom_erp.api.stock.get_stock_entry_history",
     "custom_stock_entry_detail": "custom_erp.api.stock.custom_stock_entry_detail",
     "custom_submit_stock_entry": "custom_erp.api.stock.custom_submit_stock_entry",
+    "branch_cash_summary": "custom_erp.api.cash_ledger.branch_cash_summary",
+    "branch_cash_mutations": "custom_erp.api.cash_ledger.branch_cash_mutations",
+    "create_cash_mutation": "custom_erp.api.cash_ledger.create_cash_mutation",
 }
 
 

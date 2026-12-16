@@ -49,6 +49,7 @@ def setup_sarimaya_workspace():
         {"label": "Customer", "type": "DocType", "link_to": "Customer", "color": "Yellow"},
         {"label": "Purchase Invoice", "type": "DocType", "link_to": "Purchase Invoice", "color": "Red"},
         {"label": "BOM / Resep", "type": "DocType", "link_to": "BOM", "color": "Grey"},
+        {"label": "Mutasi Kas Cabang", "type": "DocType", "link_to": "Branch Cash Mutation", "color": "Teal"},
         {"label": "Owner Dashboard", "type": "URL", "url": "/owner", "color": "Green"},
     ]
 
