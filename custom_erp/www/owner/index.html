@@ -780,9 +780,11 @@
             <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
               <input type="checkbox" id="cashOnlyToggle" checked /> Cash Saja
             </label>
-            <button type="button" id="cashRefreshBtn">Muat Ulang</button>
           </div>
-          <button type="button" class="primary" id="addCashMutationBtn">+ Catat Setoran / Mutasi</button>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <a class="btn" href="/laporan">Halaman Kasir (/laporan)</a>
+            <button type="button" class="primary" id="addCashMutationBtn">+ Catat Setoran / Mutasi</button>
+          </div>
         </div>
         <div class="kpi-sub" id="cashSummaryLine" style="margin-bottom:10px;">-</div>
         <div class="table-wrap" id="cashTableWrap"><div class="empty">Klik tab untuk memuat mutasi kas...</div></div>
@@ -1187,6 +1189,7 @@
             state.invoicesDirty = true;
             loadDashboard();
             if (state.activeTab === "transaksi") loadInvoices(true);
+            if (state.activeTab === "kas") loadCashLedger();
           }
         });
       });
@@ -2098,6 +2101,7 @@
       state.invoicesDirty = true;
       loadDashboard();
       if (state.activeTab === "transaksi") loadInvoices(true);
+      if (state.activeTab === "kas") loadCashLedger();
     }
 
     $("resetFilterBtn").addEventListener("click", () => {
@@ -2111,6 +2115,7 @@
       state.invoicesDirty = true;
       loadDashboard();
       if (state.activeTab === "transaksi") loadInvoices(true);
+      if (state.activeTab === "kas") loadCashLedger();
     });
 
     document.querySelectorAll(".tab-btn").forEach((btn) => {
@@ -2136,15 +2141,22 @@
 
     async function loadCashLedger() {
       const branch = branchDD.value || "all";
+      const period = periodDD.value || "monthly";
       const cashOnly = $("cashOnlyToggle").checked ? 1 : 0;
-      const dr = (state.dashboardData && state.dashboardData.date_range) || {};
-      const fromDate = state.fromDate || dr.start_date || "";
-      const toDate = state.toDate || dr.end_date || "";
+      const params = new URLSearchParams({
+        branch_filter: branch,
+        filter_type: period,
+        cash_only: cashOnly
+      });
+      if (period === "range" && state.fromDate && state.toDate) {
+        params.set("from_date", state.fromDate);
+        params.set("to_date", state.toDate);
+      }
 
       try {
         const [sumRes, mutRes] = await Promise.all([
           fetch("/api/method/branch_cash_summary", { credentials: "same-origin" }),
-          fetch(`/api/method/branch_cash_mutations?branch_filter=${encodeURIComponent(branch)}&from_date=${encodeURIComponent(fromDate)}&to_date=${encodeURIComponent(toDate)}&cash_only=${cashOnly}`, { credentials: "same-origin" })
+          fetch(`/api/method/branch_cash_mutations?${params.toString()}`, { credentials: "same-origin" })
         ]);
         const sumJson = await sumRes.json();
         const mutJson = await mutRes.json();
@@ -2153,38 +2165,84 @@
 
         const branches = s.branches || [];
         $("cashBranchGrid").innerHTML = branches.length
-          ? branches.map((b) => `
-              <div class="card">
-                <div class="kpi-label">${esc(b.pos_profile)}</div>
-                <div class="kpi-val num">${fmtRpLocal(b.current_cash_balance)}</div>
-                <div class="kpi-sub">Masuk: ${fmtRpLocal(b.pos_cash_in + b.opening_and_topup)} · Setor/Keluar: ${fmtRpLocal(b.deposit_out + b.expense_out)}</div>
-              </div>
-            `).join("")
+          ? branches.map((b) => {
+              const pendingBadge = b.pending_count > 0
+                ? `<span style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:11px;background:#fef3c7;color:#92400e;">${b.pending_count} Pending</span>`
+                : "";
+              const openingRef = b.latest_pos_opening
+                ? `<div class="kpi-sub" style="margin-top:2px;">POS Opening (${esc(b.latest_pos_opening.date)}): ${fmtRpLocal(b.latest_pos_opening.opening_amount)}</div>`
+                : "";
+              return `
+                <div class="card">
+                  <div class="kpi-label">${esc(b.pos_profile)}${pendingBadge}</div>
+                  <div class="kpi-val num">${fmtRpLocal(b.current_cash_balance)}</div>
+                  <div class="kpi-sub">Masuk: ${fmtRpLocal(b.pos_cash_in + b.opening_and_topup)} · Setor/Keluar: ${fmtRpLocal(b.deposit_out + b.expense_out)}</div>
+                  ${openingRef}
+                </div>
+              `;
+            }).join("")
           : `<div class="card"><div class="empty">Belum ada POS Profile aktif.</div></div>`;
 
-        $("cashSummaryLine").textContent = `Periode ${m.from_date || "-"} s/d ${m.to_date || "-"} · Saldo Awal Cash: ${fmtRpLocal(m.opening_cash_balance)} · Saldo Akhir Cash: ${fmtRpLocal(m.closing_cash_balance)}`;
+        $("cashSummaryLine").textContent = `Periode ${m.from_date || "-"} s/d ${m.to_date || "-"} · Saldo Awal: ${fmtRpLocal(m.opening_cash_balance)} · Masuk: ${fmtRpLocal(m.period_cash_in)} · Keluar: ${fmtRpLocal(m.period_cash_out)} · Saldo Akhir: ${fmtRpLocal(m.closing_cash_balance)}`;
 
         const rows = m.mutations || [];
         $("cashTableWrap").innerHTML = rows.length
-          ? `<table><thead><tr><th>Tanggal</th><th>Cabang</th><th>Jenis</th><th>Metode</th><th class="num">Masuk</th><th class="num">Keluar</th><th class="num">Saldo Cash</th><th>Keterangan</th></tr></thead><tbody>` +
-            rows.map((r) => `
-              <tr>
-                <td>${esc(r.posting_date)} ${esc((r.posting_time || "").slice(0, 5))}</td>
-                <td>${esc(r.pos_profile)}</td>
-                <td>${esc(r.jenis)}</td>
-                <td>${esc(r.payment_method)}</td>
-                <td class="num">${r.cash_in ? fmtRpLocal(r.cash_in) : "-"}</td>
-                <td class="num">${r.cash_out ? fmtRpLocal(r.cash_out) : "-"}</td>
-                <td class="num"><b>${fmtRpLocal(r.running_cash_balance)}</b></td>
-                <td>${esc(r.notes)}</td>
-              </tr>
-            `).join("") +
+          ? `<table><thead><tr><th>Tanggal</th><th>Cabang</th><th>Jenis</th><th>Metode</th><th class="num">Masuk</th><th class="num">Keluar</th><th class="num">Saldo Cash</th><th>Status</th><th>Penginput</th><th>Bukti</th><th>Keterangan</th><th>Aksi</th></tr></thead><tbody>` +
+            rows.map((r) => {
+              const isManual = r.ref_doctype === "Branch Cash Mutation";
+              const isPending = isManual && r.docstatus === 0;
+              const adjBadge = r.is_adjustment ? ` <span style="padding:1px 6px;border-radius:999px;font-size:11px;background:#ffedd5;color:#9a3412;font-weight:600;">Selisih</span>` : "";
+              const statusBadge = isManual
+                ? (isPending
+                    ? `<span style="padding:2px 7px;border-radius:999px;font-size:11px;background:#fef3c7;color:#92400e;font-weight:600;">Menunggu Verifikasi</span>`
+                    : `<span style="padding:2px 7px;border-radius:999px;font-size:11px;background:#dcfce7;color:#166534;font-weight:600;">Terverifikasi</span>`)
+                : `<span style="padding:2px 7px;border-radius:999px;font-size:11px;background:#e0f2fe;color:#075985;">POS Auto</span>`;
+              const proofCell = r.proof_image ? `<a href="${esc(r.proof_image)}" target="_blank">Foto</a>` : "-";
+              const actionCell = isPending
+                ? `<button type="button" class="primary" style="padding:4px 9px;font-size:11px;" onclick="verifyCashMut('${esc(r.ref_name)}')">Verifikasi</button>`
+                : "-";
+              return `
+                <tr>
+                  <td>${esc(r.posting_date)} ${esc((r.posting_time || "").slice(0, 5))}</td>
+                  <td>${esc(r.pos_profile)}</td>
+                  <td>${esc(r.jenis)}${adjBadge}</td>
+                  <td>${esc(r.payment_method)}</td>
+                  <td class="num">${r.cash_in ? fmtRpLocal(r.cash_in) : "-"}</td>
+                  <td class="num">${r.cash_out ? fmtRpLocal(r.cash_out) : "-"}</td>
+                  <td class="num"><b>${fmtRpLocal(r.running_cash_balance)}</b></td>
+                  <td>${statusBadge}</td>
+                  <td>${esc(r.created_by)}</td>
+                  <td>${proofCell}</td>
+                  <td>${esc(r.notes)}</td>
+                  <td>${actionCell}</td>
+                </tr>
+              `;
+            }).join("") +
             `</tbody></table>`
           : `<div class="empty">Belum ada mutasi kas pada periode ini.</div>`;
       } catch (e) {
         $("cashTableWrap").innerHTML = `<div class="empty">Gagal memuat data kas: ${esc(e.message || e)}</div>`;
       }
     }
+
+    window.verifyCashMut = async function(name) {
+      if (!confirm("Verifikasi & kunci mutasi kas ini?")) return;
+      try {
+        const res = await fetch("/api/method/verify_cash_mutation", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Frappe-CSRF-Token": CSRF_TOKEN
+          },
+          body: JSON.stringify({ name })
+        });
+        if (!res.ok) throw new Error("Gagal memverifikasi mutasi kas");
+        loadCashLedger();
+      } catch (err) {
+        alert(err.message || err);
+      }
+    };
 
     function openCashMutationModal() {
       const branchOpts = BRANCHES.filter((b) => b.value !== "all")
@@ -2195,6 +2253,9 @@
         <form id="cashMutForm" style="display:grid;gap:10px;">
           <label style="font-size:13px;">Cabang
             <select id="cmBranch" required style="width:100%;height:34px;margin-top:4px;">${branchOpts}</select>
+          </label>
+          <label style="font-size:13px;">Tanggal
+            <input id="cmDate" type="date" value="${esc(todayISO())}" required style="width:100%;height:34px;margin-top:4px;padding:0 8px;border:1px solid var(--border-color);border-radius:6px;" />
           </label>
           <label style="font-size:13px;">Jenis Mutasi
             <select id="cmType" required style="width:100%;height:34px;margin-top:4px;">
@@ -2214,9 +2275,12 @@
           <label style="font-size:13px;">Keterangan
             <input id="cmNotes" type="text" placeholder="Contoh: Setor ke Bapak" style="width:100%;height:34px;margin-top:4px;padding:0 8px;border:1px solid var(--border-color);border-radius:6px;" />
           </label>
+          <label style="font-size:13px;">Bukti Foto / Struk (Opsional)
+            <input id="cmProof" type="file" accept="image/*" style="width:100%;margin-top:4px;" />
+          </label>
           <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
             <button type="button" onclick="closeModal()">Batal</button>
-            <button type="submit" class="primary" id="cmSubmitBtn">Simpan &amp; Submit</button>
+            <button type="submit" class="primary" id="cmSubmitBtn">Simpan</button>
           </div>
         </form>
       `;
@@ -2226,6 +2290,22 @@
         const btn = $("cmSubmitBtn");
         btn.disabled = true;
         try {
+          let proofUrl = null;
+          const file = $("cmProof").files[0];
+          if (file) {
+            const fd = new FormData();
+            fd.append("file", file);
+            fd.append("is_private", "0");
+            const upRes = await fetch("/api/method/upload_file", {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { "X-Frappe-CSRF-Token": CSRF_TOKEN },
+              body: fd
+            });
+            if (!upRes.ok) throw new Error("Gagal mengupload bukti foto");
+            const upJson = await upRes.json();
+            proofUrl = (upJson.message && upJson.message.file_url) || null;
+          }
           const res = await fetch("/api/method/create_cash_mutation", {
             method: "POST",
             credentials: "same-origin",
@@ -2235,10 +2315,12 @@
             },
             body: JSON.stringify({
               pos_profile: $("cmBranch").value,
+              posting_date: $("cmDate").value,
               mutation_type: $("cmType").value,
               amount: Number($("cmAmount").value),
               via_account: $("cmVia").value,
-              notes: $("cmNotes").value
+              notes: $("cmNotes").value,
+              proof_image: proofUrl
             })
           });
           if (!res.ok) throw new Error("Gagal menyimpan mutasi kas");
@@ -2253,12 +2335,12 @@
     }
 
     $("cashOnlyToggle").addEventListener("change", loadCashLedger);
-    $("cashRefreshBtn").addEventListener("click", loadCashLedger);
     $("addCashMutationBtn").addEventListener("click", openCashMutationModal);
 
     $("refreshBtn").addEventListener("click", () => {
       loadDashboard();
       if (state.activeTab === "transaksi") loadInvoices(true);
+      if (state.activeTab === "kas") loadCashLedger();
     });
     $("exportBtn").addEventListener("click", openExportModal);
 

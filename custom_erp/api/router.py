@@ -18,6 +18,9 @@ LEGACY_METHOD_MAP = {
     "branch_cash_summary": "custom_erp.api.cash_ledger.branch_cash_summary",
     "branch_cash_mutations": "custom_erp.api.cash_ledger.branch_cash_mutations",
     "create_cash_mutation": "custom_erp.api.cash_ledger.create_cash_mutation",
+    "update_cash_mutation": "custom_erp.api.cash_ledger.update_cash_mutation",
+    "delete_cash_mutation": "custom_erp.api.cash_ledger.delete_cash_mutation",
+    "verify_cash_mutation": "custom_erp.api.cash_ledger.verify_cash_mutation",
 }
 
 
