@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" type="image/svg+xml" href="/assets/erpnext/images/erpnext-favicon.svg" />
-  <title>Ringkasan Penjualan — {{ company }}</title>
+  <title>Ringkasan Penjualan</title>
   <style>
     :root {
       --bg-color: #F9F9F9;
@@ -581,6 +581,67 @@
       font-size: 13px;
     }
 
+    /* Frappe Form & Cash Ledger Additions */
+    .req { color: var(--down); margin-left: 2px; font-weight: 600; }
+    .frappe-check {
+      display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px;
+      border-radius: var(--radius); background: var(--control-bg); font-size: 13px;
+      font-weight: 500; cursor: pointer; user-select: none;
+    }
+    .frappe-check input { width: 14px; height: 14px; accent-color: var(--text-color); margin: 0; cursor: pointer; }
+    .frappe-input {
+      width: 100%; height: 34px; padding: 0 10px; background: var(--control-bg);
+      border: 1px solid var(--border-color); border-radius: var(--radius);
+      color: var(--text-color); font: inherit; font-size: 13px; outline: none;
+    }
+    .frappe-input:focus { background: var(--card-bg); border-color: var(--border-strong); box-shadow: 0 0 0 2px rgba(23,23,23,0.08); }
+    .mut-form { display: grid; gap: 12px; }
+    .field-row { display: grid; gap: 5px; }
+    .field-lbl { font-size: 12px; font-weight: 500; color: var(--text-muted); }
+    .frappe-dropzone {
+      border: 1.5px dashed var(--border-strong); border-radius: var(--radius);
+      background: var(--bg-color); padding: 14px; text-align: center; cursor: pointer;
+      transition: border-color 120ms ease, background-color 120ms ease;
+    }
+    .frappe-dropzone:hover, .frappe-dropzone.dragover { border-color: var(--text-color); background: var(--control-bg); }
+    .dz-prompt { font-size: 12.5px; color: var(--text-muted); }
+    .dz-hint { font-size: 11.5px; color: var(--text-light); margin-top: 2px; }
+    .dz-preview {
+      display: none; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 8px 10px; border: 1px solid var(--border-color); border-radius: var(--radius);
+      background: var(--card-bg);
+    }
+    .dz-preview.visible { display: flex; }
+    .dz-preview-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .dz-thumb { width: 42px; height: 42px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border-color); flex-shrink: 0; }
+    .dz-fname { font-size: 12.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cash-period-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px; margin-bottom: 14px;
+    }
+    .cash-period-box {
+      background: var(--bg-color); border: 1px solid var(--border-color);
+      border-radius: var(--radius); padding: 10px 12px;
+    }
+    .cash-period-box .lbl { font-size: 11px; color: var(--text-light); font-weight: 500; }
+    .cash-period-box .val { font-size: 16px; font-weight: 700; margin-top: 3px; }
+    .cash-period-box .val.in { color: var(--up); }
+    .cash-period-box .val.out { color: var(--down); }
+    tbody tr.clickable-row { cursor: pointer; }
+    tbody tr.clickable-row:hover { background: var(--bg-color); }
+    .badge-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .badge-pending { background: var(--warn-bg); color: var(--warn); }
+    .badge-verified { background: var(--up-bg); color: var(--up); }
+    .badge-pos { background: var(--control-bg); color: var(--text-muted); }
+    .badge-adj { background: #FFEDD5; color: #9A3412; margin-left: 4px; }
+    .amt-in { color: var(--up); font-weight: 600; }
+    .amt-out { color: var(--down); font-weight: 600; }
+    .detail-proof { max-width: 100%; max-height: 240px; border-radius: var(--radius); border: 1px solid var(--border-color); margin-top: 6px; display: block; }
+    button.danger { color: var(--down); border-color: #FECACA; background: #FFF5F5; }
+    button.danger:hover { background: var(--down-bg); }
+    .fs-select.full { width: 100%; }
+    .fs-select.full .fs-menu { width: 100%; max-width: none; }
+
     @media (max-width: 640px) {
       .navbar { padding: 0 12px; }
       .nav-user { display: none; }
@@ -777,16 +838,18 @@
       <div class="card">
         <div class="toolbar no-print">
           <div class="toolbar-left" style="gap:8px;">
-            <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
-              <input type="checkbox" id="cashOnlyToggle" checked /> Cash Saja
+            <label class="frappe-check">
+              <input type="checkbox" id="cashOnlyToggle" checked />
+              <span>Cash Saja</span>
             </label>
+            <span class="kpi-sub" id="cashPeriodCaption">Klik baris untuk detail &amp; verifikasi</span>
           </div>
           <div style="display:flex;gap:8px;align-items:center;">
-            <a class="btn" href="/laporan">Halaman Kasir (/laporan)</a>
-            <button type="button" class="primary" id="addCashMutationBtn">+ Catat Setoran / Mutasi</button>
+            <a class="nav-desk" href="/laporan">Halaman Kasir</a>
+            <button type="button" class="primary" id="addCashMutationBtn">Catat Mutasi</button>
           </div>
         </div>
-        <div class="kpi-sub" id="cashSummaryLine" style="margin-bottom:10px;">-</div>
+        <div class="cash-period-grid" id="cashPeriodGrid"></div>
         <div class="table-wrap" id="cashTableWrap"><div class="empty">Klik tab untuk memuat mutasi kas...</div></div>
       </div>
     </section>
@@ -2135,8 +2198,19 @@
 
     const CSRF_TOKEN = {{ csrf_token | tojson }};
 
+    let cashMutationRows = [];
+
     function fmtRpLocal(n) {
-      return "Rp " + Math.round(Number(n || 0)).toLocaleString("id-ID");
+      return "Rp" + Math.round(Number(n || 0)).toLocaleString("id-ID");
+    }
+    function formatRupiahInput(raw) {
+      const digits = String(raw || "").replace(/\D/g, "");
+      if (!digits) return "";
+      return "Rp" + Number(digits).toLocaleString("id-ID");
+    }
+    function parseRupiahDigits(raw) {
+      const digits = String(raw || "").replace(/\D/g, "");
+      return digits ? Number(digits) : 0;
     }
 
     async function loadCashLedger() {
@@ -2167,7 +2241,7 @@
         $("cashBranchGrid").innerHTML = branches.length
           ? branches.map((b) => {
               const pendingBadge = b.pending_count > 0
-                ? `<span style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:11px;background:#fef3c7;color:#92400e;">${b.pending_count} Pending</span>`
+                ? `<span class="badge-pill badge-pending" style="margin-left:6px;">${b.pending_count} Pending</span>`
                 : "";
               const openingRef = b.latest_pos_opening
                 ? `<div class="kpi-sub" style="margin-top:2px;">POS Opening (${esc(b.latest_pos_opening.date)}): ${fmtRpLocal(b.latest_pos_opening.opening_amount)}</div>`
@@ -2183,38 +2257,37 @@
             }).join("")
           : `<div class="card"><div class="empty">Belum ada POS Profile aktif.</div></div>`;
 
-        $("cashSummaryLine").textContent = `Periode ${m.from_date || "-"} s/d ${m.to_date || "-"} · Saldo Awal: ${fmtRpLocal(m.opening_cash_balance)} · Masuk: ${fmtRpLocal(m.period_cash_in)} · Keluar: ${fmtRpLocal(m.period_cash_out)} · Saldo Akhir: ${fmtRpLocal(m.closing_cash_balance)}`;
+        $("cashPeriodCaption").textContent = `Periode ${m.from_date || "-"} s/d ${m.to_date || "-"} · Klik baris untuk detail`;
+        $("cashPeriodGrid").innerHTML = `
+          <div class="cash-period-box"><div class="lbl">Saldo Awal Periode</div><div class="val num">${fmtRpLocal(m.opening_cash_balance)}</div></div>
+          <div class="cash-period-box"><div class="lbl">Total Masuk</div><div class="val num in">${fmtRpLocal(m.period_cash_in)}</div></div>
+          <div class="cash-period-box"><div class="lbl">Total Keluar</div><div class="val num out">${fmtRpLocal(m.period_cash_out)}</div></div>
+          <div class="cash-period-box"><div class="lbl">Saldo Akhir Periode</div><div class="val num">${fmtRpLocal(m.closing_cash_balance)}</div></div>
+        `;
 
-        const rows = m.mutations || [];
-        $("cashTableWrap").innerHTML = rows.length
-          ? `<table><thead><tr><th>Tanggal</th><th>Cabang</th><th>Jenis</th><th>Metode</th><th class="num">Masuk</th><th class="num">Keluar</th><th class="num">Saldo Cash</th><th>Status</th><th>Penginput</th><th>Bukti</th><th>Keterangan</th><th>Aksi</th></tr></thead><tbody>` +
-            rows.map((r) => {
+        cashMutationRows = m.mutations || [];
+        $("cashTableWrap").innerHTML = cashMutationRows.length
+          ? `<table><thead><tr><th>Tanggal</th><th>Cabang</th><th>Jenis</th><th class="num">Nominal</th><th class="num">Saldo Cash</th><th>Status</th></tr></thead><tbody>` +
+            cashMutationRows.map((r, idx) => {
               const isManual = r.ref_doctype === "Branch Cash Mutation";
               const isPending = isManual && r.docstatus === 0;
-              const adjBadge = r.is_adjustment ? ` <span style="padding:1px 6px;border-radius:999px;font-size:11px;background:#ffedd5;color:#9a3412;font-weight:600;">Selisih</span>` : "";
+              const adjBadge = r.is_adjustment ? `<span class="badge-pill badge-adj">Selisih</span>` : "";
               const statusBadge = isManual
                 ? (isPending
-                    ? `<span style="padding:2px 7px;border-radius:999px;font-size:11px;background:#fef3c7;color:#92400e;font-weight:600;">Menunggu Verifikasi</span>`
-                    : `<span style="padding:2px 7px;border-radius:999px;font-size:11px;background:#dcfce7;color:#166534;font-weight:600;">Terverifikasi</span>`)
-                : `<span style="padding:2px 7px;border-radius:999px;font-size:11px;background:#e0f2fe;color:#075985;">POS Auto</span>`;
-              const proofCell = r.proof_image ? `<a href="${esc(r.proof_image)}" target="_blank">Foto</a>` : "-";
-              const actionCell = isPending
-                ? `<button type="button" class="primary" style="padding:4px 9px;font-size:11px;" onclick="verifyCashMut('${esc(r.ref_name)}')">Verifikasi</button>`
-                : "-";
+                    ? `<span class="badge-pill badge-pending">Menunggu Verifikasi</span>`
+                    : `<span class="badge-pill badge-verified">Terverifikasi</span>`)
+                : `<span class="badge-pill badge-pos">POS Auto</span>`;
+              const isIn = r.cash_in > 0;
+              const nomVal = isIn ? `+${fmtRpLocal(r.cash_in)}` : `-${fmtRpLocal(r.cash_out)}`;
+              const nomCls = isIn ? "amt-in" : "amt-out";
               return `
-                <tr>
-                  <td>${esc(r.posting_date)} ${esc((r.posting_time || "").slice(0, 5))}</td>
+                <tr class="clickable-row" onclick="openCashRowDetail(${idx})">
+                  <td class="num">${esc(r.posting_date)} ${esc((r.posting_time || "").slice(0, 5))}</td>
                   <td>${esc(r.pos_profile)}</td>
                   <td>${esc(r.jenis)}${adjBadge}</td>
-                  <td>${esc(r.payment_method)}</td>
-                  <td class="num">${r.cash_in ? fmtRpLocal(r.cash_in) : "-"}</td>
-                  <td class="num">${r.cash_out ? fmtRpLocal(r.cash_out) : "-"}</td>
+                  <td class="num ${nomCls}">${nomVal}</td>
                   <td class="num"><b>${fmtRpLocal(r.running_cash_balance)}</b></td>
                   <td>${statusBadge}</td>
-                  <td>${esc(r.created_by)}</td>
-                  <td>${proofCell}</td>
-                  <td>${esc(r.notes)}</td>
-                  <td>${actionCell}</td>
                 </tr>
               `;
             }).join("") +
@@ -2224,6 +2297,42 @@
         $("cashTableWrap").innerHTML = `<div class="empty">Gagal memuat data kas: ${esc(e.message || e)}</div>`;
       }
     }
+
+    window.openCashRowDetail = function(idx) {
+      const r = cashMutationRows[idx];
+      if (!r) return;
+      const isManual = r.ref_doctype === "Branch Cash Mutation";
+      const isPending = isManual && r.docstatus === 0;
+      const isIn = r.cash_in > 0;
+      const nomStr = isIn ? `+${fmtRpLocal(r.cash_in)}` : `-${fmtRpLocal(r.cash_out)}`;
+      const proofHtml = r.proof_image
+        ? `<div style="margin-top:10px;"><div class="field-lbl">Bukti Foto</div><a href="${esc(r.proof_image)}" target="_blank"><img class="detail-proof" src="${esc(r.proof_image)}" alt="Bukti mutasi" /></a></div>`
+        : "";
+      const footerHtml = isPending
+        ? `<div class="export-footer"><button type="button" onclick="closeModal()">Tutup</button><button type="button" class="primary" onclick="verifyCashMut('${esc(r.ref_name)}')">Verifikasi</button></div>`
+        : `<div class="export-footer"><button type="button" onclick="closeModal()">Tutup</button></div>`;
+
+      $("modalTitle").textContent = r.ref_name;
+      $("modalSub").textContent = `${r.pos_profile} · ${r.posting_date} ${(r.posting_time || "").slice(0, 5)}`;
+      $("modalBody").innerHTML = `
+        <div class="meta-grid">
+          <div class="meta-item"><div class="lbl">Jenis</div><div class="val">${esc(r.jenis)}</div></div>
+          <div class="meta-item"><div class="lbl">Nominal</div><div class="val num">${nomStr}</div></div>
+          <div class="meta-item"><div class="lbl">Saldo Cash</div><div class="val num">${fmtRpLocal(r.running_cash_balance)}</div></div>
+          <div class="meta-item"><div class="lbl">Via / Metode</div><div class="val">${esc(r.payment_method || "-")}</div></div>
+          <div class="meta-item"><div class="lbl">Status</div><div class="val">${esc(r.verification_status)}</div></div>
+          <div class="meta-item"><div class="lbl">Penginput</div><div class="val">${esc(r.created_by || "-")}</div></div>
+        </div>
+        <div class="field-row">
+          <div class="field-lbl">Keterangan</div>
+          <div style="font-size:13px;">${esc(r.notes || "-")}</div>
+        </div>
+        ${proofHtml}
+        ${footerHtml}
+      `;
+      document.body.classList.add("modal-open");
+      $("detailModal").classList.add("open");
+    };
 
     window.verifyCashMut = async function(name) {
       if (!confirm("Verifikasi & kunci mutasi kas ini?")) return;
@@ -2238,6 +2347,7 @@
           body: JSON.stringify({ name })
         });
         if (!res.ok) throw new Error("Gagal memverifikasi mutasi kas");
+        closeModal();
         loadCashLedger();
       } catch (err) {
         alert(err.message || err);
@@ -2245,56 +2355,124 @@
     };
 
     function openCashMutationModal() {
-      const branchOpts = BRANCHES.filter((b) => b.value !== "all")
-        .map((b) => `<option value="${esc(b.value)}">${esc(b.label)}</option>`).join("");
-      $("modalTitle").textContent = "Catat Mutasi Kas / Setoran";
-      $("modalSub").textContent = "Otomatis tercatat di saldo cash cabang";
+      const branchOptsList = BRANCHES.filter((b) => b.value !== "all");
+      const typeOptsList = [
+        { value: "Setor ke Owner / Bank", label: "Setor ke Owner / Bank (-)" },
+        { value: "Pengeluaran Kas", label: "Pengeluaran Kas (-)" },
+        { value: "Modal Awal / Tambah Kas", label: "Modal Awal / Tambah Kas (+)" },
+        { value: "Penyesuaian (+)", label: "Penyesuaian (+)" },
+        { value: "Penyesuaian (-)", label: "Penyesuaian (-)" }
+      ];
+      const initBranch = (branchDD.value && branchDD.value !== "all") ? branchDD.value : (branchOptsList[0] ? branchOptsList[0].value : "");
+
+      $("modalTitle").textContent = "Catat Mutasi Kas";
+      $("modalSub").textContent = "Tercatat langsung ke buku kas cabang";
       $("modalBody").innerHTML = `
-        <form id="cashMutForm" style="display:grid;gap:10px;">
-          <label style="font-size:13px;">Cabang
-            <select id="cmBranch" required style="width:100%;height:34px;margin-top:4px;">${branchOpts}</select>
-          </label>
-          <label style="font-size:13px;">Tanggal
-            <input id="cmDate" type="date" value="${esc(todayISO())}" required style="width:100%;height:34px;margin-top:4px;padding:0 8px;border:1px solid var(--border-color);border-radius:6px;" />
-          </label>
-          <label style="font-size:13px;">Jenis Mutasi
-            <select id="cmType" required style="width:100%;height:34px;margin-top:4px;">
-              <option value="Setor ke Owner / Bank">Setor ke Owner / Bank (-)</option>
-              <option value="Pengeluaran Kas">Pengeluaran Kas (-)</option>
-              <option value="Modal Awal / Tambah Kas">Modal Awal / Tambah Kas (+)</option>
-              <option value="Penyesuaian (+)">Penyesuaian (+)</option>
-              <option value="Penyesuaian (-)">Penyesuaian (-)</option>
-            </select>
-          </label>
-          <label style="font-size:13px;">Nominal (Rp)
-            <input id="cmAmount" type="number" min="1" step="100" required placeholder="Contoh: 171000" style="width:100%;height:34px;margin-top:4px;padding:0 8px;border:1px solid var(--border-color);border-radius:6px;" />
-          </label>
-          <label style="font-size:13px;">Via / Metode (mis. BSI, BCA, Tunai)
-            <input id="cmVia" type="text" value="BSI" style="width:100%;height:34px;margin-top:4px;padding:0 8px;border:1px solid var(--border-color);border-radius:6px;" />
-          </label>
-          <label style="font-size:13px;">Keterangan
-            <input id="cmNotes" type="text" placeholder="Contoh: Setor ke Bapak" style="width:100%;height:34px;margin-top:4px;padding:0 8px;border:1px solid var(--border-color);border-radius:6px;" />
-          </label>
-          <label style="font-size:13px;">Bukti Foto / Struk (Opsional)
-            <input id="cmProof" type="file" accept="image/*" style="width:100%;margin-top:4px;" />
-          </label>
-          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
+        <form class="mut-form" id="cashMutForm">
+          <div class="field-row">
+            <label class="field-lbl">Cabang<span class="req">*</span></label>
+            <div id="cmBranchDD"></div>
+          </div>
+          <div class="field-row">
+            <label class="field-lbl">Tanggal<span class="req">*</span></label>
+            <input class="frappe-input" id="cmDate" type="date" value="${esc(todayISO())}" required />
+          </div>
+          <div class="field-row">
+            <label class="field-lbl">Jenis Mutasi<span class="req">*</span></label>
+            <div id="cmTypeDD"></div>
+          </div>
+          <div class="field-row">
+            <label class="field-lbl">Nominal<span class="req">*</span></label>
+            <input class="frappe-input num" id="cmAmount" type="text" inputmode="numeric" required placeholder="Rp0" />
+          </div>
+          <div class="field-row">
+            <label class="field-lbl">Via / Metode (opsional, mis. BSI, BCA, Tunai)</label>
+            <input class="frappe-input" id="cmVia" type="text" value="BSI" placeholder="Kosongkan untuk Penyesuaian" />
+          </div>
+          <div class="field-row">
+            <label class="field-lbl">Keterangan</label>
+            <input class="frappe-input" id="cmNotes" type="text" placeholder="Mis. Setor ke Bapak" />
+          </div>
+          <div class="field-row">
+            <label class="field-lbl">Bukti Foto / Struk (opsional)</label>
+            <input id="cmProof" type="file" accept="image/*" style="display:none;" />
+            <div class="frappe-dropzone" id="cmDzArea">
+              <div class="dz-prompt">Seret gambar ke sini atau klik untuk pilih / kamera</div>
+              <div class="dz-hint">Format JPG, PNG, WEBP</div>
+            </div>
+            <div class="dz-preview" id="cmDzPreview">
+              <div class="dz-preview-left">
+                <img class="dz-thumb" id="cmDzThumb" src="" alt="Preview bukti" />
+                <span class="dz-fname" id="cmDzFname"></span>
+              </div>
+              <button type="button" class="danger" id="cmDzClearBtn" style="height:28px;padding:0 10px;font-size:12px;">Hapus</button>
+            </div>
+          </div>
+          <div class="export-footer">
             <button type="button" onclick="closeModal()">Batal</button>
             <button type="submit" class="primary" id="cmSubmitBtn">Simpan</button>
           </div>
         </form>
       `;
+      document.body.classList.add("modal-open");
       $("detailModal").classList.add("open");
+
+      const cmBranchDD = createDropdown($("cmBranchDD"), branchOptsList, initBranch, () => {});
+      $("cmBranchDD").classList.add("full");
+      const cmTypeDD = createDropdown($("cmTypeDD"), typeOptsList, "Setor ke Owner / Bank", (t) => {
+        if (t.startsWith("Penyesuaian")) $("cmVia").value = "";
+        else if (t === "Setor ke Owner / Bank" && !$("cmVia").value) $("cmVia").value = "BSI";
+        else if (t === "Pengeluaran Kas" && !$("cmVia").value) $("cmVia").value = "Tunai";
+      });
+      $("cmTypeDD").classList.add("full");
+
+      const amtEl = $("cmAmount");
+      amtEl.addEventListener("input", () => { amtEl.value = formatRupiahInput(amtEl.value); });
+
+      let selectedFile = null;
+      function setPreview(file) {
+        selectedFile = file;
+        $("cmDzArea").style.display = "none";
+        $("cmDzPreview").classList.add("visible");
+        $("cmDzFname").textContent = file.name;
+        const reader = new FileReader();
+        reader.onload = (ev) => { $("cmDzThumb").src = ev.target.result; };
+        reader.readAsDataURL(file);
+      }
+      $("cmDzArea").addEventListener("click", () => $("cmProof").click());
+      $("cmDzArea").addEventListener("dragover", (e) => { e.preventDefault(); $("cmDzArea").classList.add("dragover"); });
+      $("cmDzArea").addEventListener("dragleave", () => $("cmDzArea").classList.remove("dragover"));
+      $("cmDzArea").addEventListener("drop", (e) => {
+        e.preventDefault();
+        $("cmDzArea").classList.remove("dragover");
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) setPreview(e.dataTransfer.files[0]);
+      });
+      $("cmProof").addEventListener("change", () => {
+        if ($("cmProof").files && $("cmProof").files[0]) setPreview($("cmProof").files[0]);
+      });
+      $("cmDzClearBtn").addEventListener("click", () => {
+        selectedFile = null;
+        $("cmProof").value = "";
+        $("cmDzThumb").src = "";
+        $("cmDzPreview").classList.remove("visible");
+        $("cmDzArea").style.display = "block";
+      });
+
       $("cashMutForm").addEventListener("submit", async (ev) => {
         ev.preventDefault();
+        const numAmt = parseRupiahDigits($("cmAmount").value);
+        if (numAmt <= 0) {
+          alert("Nominal harus lebih besar dari Rp0.");
+          amtEl.focus();
+          return;
+        }
         const btn = $("cmSubmitBtn");
         btn.disabled = true;
         try {
           let proofUrl = null;
-          const file = $("cmProof").files[0];
-          if (file) {
+          if (selectedFile) {
             const fd = new FormData();
-            fd.append("file", file);
+            fd.append("file", selectedFile);
             fd.append("is_private", "0");
             const upRes = await fetch("/api/method/upload_file", {
               method: "POST",
@@ -2314,12 +2492,12 @@
               "X-Frappe-CSRF-Token": CSRF_TOKEN
             },
             body: JSON.stringify({
-              pos_profile: $("cmBranch").value,
+              pos_profile: cmBranchDD.value,
               posting_date: $("cmDate").value,
-              mutation_type: $("cmType").value,
-              amount: Number($("cmAmount").value),
-              via_account: $("cmVia").value,
-              notes: $("cmNotes").value,
+              mutation_type: cmTypeDD.value,
+              amount: numAmt,
+              via_account: $("cmVia").value.trim(),
+              notes: $("cmNotes").value.trim(),
               proof_image: proofUrl
             })
           });
