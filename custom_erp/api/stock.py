@@ -43,15 +43,13 @@ def get_courier_items(warehouse=None, company=None):
     _check_warehouse_access(warehouse)
     item_group = _branch_bahan_baku_group(warehouse)
 
-    from erpnext.stock.report.stock_projected_qty.stock_projected_qty import (
-        execute as run_projected_qty,
-    )
-
-    _, report_rows = run_projected_qty(frappe._dict({"company": company, "warehouse": warehouse}))
     stock_map = {
-        row.get("item_code"): row
-        for row in (report_rows or [])
-        if isinstance(row, dict) and row.get("item_code")
+        r["item_code"]: r
+        for r in frappe.db.sql(
+            "SELECT item_code, actual_qty, projected_qty FROM `tabBin` WHERE warehouse = %s",
+            (warehouse,),
+            as_dict=True,
+        )
     }
 
     items = frappe.db.sql(
@@ -87,7 +85,7 @@ def get_courier_items(warehouse=None, company=None):
                 "uom": i["uom"],
                 "actual_qty": stok.get("actual_qty") or 0,
                 "projected_qty": stok.get("projected_qty") or 0,
-                "reserved_pos": stok.get("reserved_qty_for_pos") or 0,
+                "reserved_pos": 0,
             }
         )
 
