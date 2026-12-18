@@ -3,22 +3,56 @@ import frappe
 from custom_erp.api.pos import _default_company, _default_warehouse
 
 
+def _is_courier_admin():
+    return frappe.session.user == "Administrator" or "System Manager" in frappe.get_roles()
+
+
+def _allowed_warehouses():
+    return frappe.db.sql_list(
+        """
+        SELECT pf.warehouse
+        FROM `tabPOS Profile User` pfu
+        INNER JOIN `tabPOS Profile` pf ON pf.name = pfu.parent
+        WHERE pfu.user = %s AND pf.disabled = 0
+        """,
+        (frappe.session.user,),
+    )
+
+
+def _check_warehouse_access(wh):
+    if not wh:
+        frappe.throw("Parameter gudang wajib diisi.")
+    if not _is_courier_admin() and wh not in _allowed_warehouses():
+        frappe.throw(f"Anda tidak punya akses ke gudang {wh}")
+
+
+def _branch_bahan_baku_group(wh):
+    parts = (wh or "").split(" - ")
+    if len(parts) < 2:
+        frappe.throw(f"Nama gudang tidak dikenali: {wh}")
+    return f"{parts[1]} - Bahan Baku"
+
+
 @frappe.whitelist()
 def get_courier_items(warehouse=None, company=None):
     company = company or _default_company()
-    warehouse = warehouse or _default_warehouse(company)
+    if not warehouse:
+        allowed = _allowed_warehouses()
+        warehouse = allowed[0] if allowed else _default_warehouse(company)
 
-    report_res = frappe.call(
-        "frappe.desk.query_report.run",
-        report_name="Stock Projected Qty",
-        filters={"company": company, "warehouse": warehouse},
+    _check_warehouse_access(warehouse)
+    item_group = _branch_bahan_baku_group(warehouse)
+
+    from erpnext.stock.report.stock_projected_qty.stock_projected_qty import (
+        execute as run_projected_qty,
     )
 
-    stock_map = {}
-    if report_res and "result" in report_res:
-        for row in report_res["result"]:
-            if isinstance(row, dict):
-                stock_map[row.get("item_code")] = row
+    _, report_rows = run_projected_qty(frappe._dict({"company": company, "warehouse": warehouse}))
+    stock_map = {
+        row.get("item_code"): row
+        for row in (report_rows or [])
+        if isinstance(row, dict) and row.get("item_code")
+    }
 
     items = frappe.db.sql(
         """
@@ -32,8 +66,10 @@ def get_courier_items(warehouse=None, company=None):
         FROM `tabItem`
         WHERE disabled = 0
           AND is_stock_item = 1
+          AND item_group = %s
         ORDER BY item_name ASC
         """,
+        (item_group,),
         as_dict=True,
     )
 
@@ -69,6 +105,12 @@ def custom_create_stock_entry():
     if not items_raw or not purpose:
         frappe.throw("Parameter 'items' dan 'purpose' wajib diisi.")
 
+    _check_warehouse_access(to_wh)
+    if purpose == "Material Transfer":
+        _check_warehouse_access(from_wh)
+    required_group = _branch_bahan_baku_group(to_wh)
+    is_admin = _is_courier_admin()
+
     items_list = json.loads(items_raw) if isinstance(items_raw, str) else items_raw
 
     se = frappe.get_doc(
@@ -86,6 +128,8 @@ def custom_create_stock_entry():
 
     for item in items_list:
         item_doc = frappe.get_cached_doc("Item", item.get("item_code"))
+        if not is_admin and item_doc.item_group != required_group:
+            frappe.throw(f"Item {item.get('item_code')} bukan milik cabang gudang tujuan")
         se.append(
             "items",
             {

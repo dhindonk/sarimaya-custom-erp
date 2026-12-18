@@ -96,10 +96,12 @@ def _configure_sarimaya_pos_profile(branch_name, company, cashier_email):
         for ig in branch_item_groups:
             pos.append("item_groups", {"item_group": ig})
 
-    # Register branch cashier (+ Administrator) in Applicable for Users
+    # Register branch cashier, default courier (+ Administrator) in Applicable for Users
     existing_users = {u.user for u in (pos.applicable_for_users or [])}
     if cashier_email and cashier_email not in existing_users:
         pos.append("applicable_for_users", {"user": cashier_email, "default": 1})
+    if frappe.db.exists("User", "kurir@sarimaya.id") and "kurir@sarimaya.id" not in existing_users:
+        pos.append("applicable_for_users", {"user": "kurir@sarimaya.id", "default": 0})
     if "Administrator" not in existing_users:
         pos.append("applicable_for_users", {"user": "Administrator", "default": 0})
 
