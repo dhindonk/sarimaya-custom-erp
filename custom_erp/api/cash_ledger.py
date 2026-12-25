@@ -98,7 +98,7 @@ def _net_cash_delta_before(pos_profiles, before_date):
             END
         ), 0)
         FROM `tabBranch Cash Mutation`
-        WHERE docstatus IN (0, 1)
+        WHERE docstatus = 1
           AND posting_date < %s
           AND pos_profile IN ({placeholders})
         """,
@@ -156,8 +156,9 @@ def branch_cash_summary():
         SELECT
             pos_profile,
             mutation_type,
-            IFNULL(SUM(amount), 0) AS total_amount,
-            SUM(CASE WHEN docstatus = 0 THEN 1 ELSE 0 END) AS pending_cnt
+            IFNULL(SUM(CASE WHEN docstatus = 1 THEN amount ELSE 0 END), 0) AS total_amount,
+            SUM(CASE WHEN docstatus = 0 THEN 1 ELSE 0 END) AS pending_cnt,
+            IFNULL(SUM(CASE WHEN docstatus = 0 THEN amount ELSE 0 END), 0) AS pending_amount
         FROM `tabBranch Cash Mutation`
         WHERE docstatus IN (0, 1)
           AND pos_profile IN ({placeholders})
@@ -168,9 +169,11 @@ def branch_cash_summary():
     )
     mut_map = {}
     pending_map = {}
+    pending_amount_map = {}
     for r in mut_rows:
         mut_map.setdefault(r.pos_profile, {})[r.mutation_type] = float(r.total_amount or 0)
         pending_map[r.pos_profile] = pending_map.get(r.pos_profile, 0) + int(r.pending_cnt or 0)
+        pending_amount_map[r.pos_profile] = pending_amount_map.get(r.pos_profile, 0.0) + float(r.pending_amount or 0)
 
     opening_rows = frappe.db.sql(
         f"""
@@ -217,6 +220,7 @@ def branch_cash_summary():
                 "adjustment_net": adj_net,
                 "current_cash_balance": current_cash,
                 "pending_count": pending_map.get(pname, 0),
+                "pending_amount": pending_amount_map.get(pname, 0.0),
                 "latest_pos_opening": latest_opening_map.get(pname),
             }
         )
@@ -318,7 +322,9 @@ def branch_cash_mutations(branch_filter="all", filter_type=None, from_date=None,
     period_out = 0.0
     ledger = []
     for r in combined:
-        is_cash_effect = (r["ref_doctype"] == "Branch Cash Mutation") or (r["payment_method"] == "Cash")
+        is_cash_effect = (int(r["docstatus"] or 0) == 1) and (
+            (r["ref_doctype"] == "Branch Cash Mutation") or (r["payment_method"] == "Cash")
+        )
         cin = float(r["cash_in"] or 0)
         cout = float(r["cash_out"] or 0)
         if is_cash_effect:

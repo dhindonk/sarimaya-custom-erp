@@ -33,6 +33,23 @@ def _branch_bahan_baku_group(wh):
     return f"{parts[1]} - Bahan Baku"
 
 
+def _allowed_bahan_baku_groups(wh):
+    """Return allowed Bahan Baku item groups (prefer global 'Bahan Baku', fallback to legacy '<Branch> - Bahan Baku')."""
+    groups = ["Bahan Baku"]
+    parts = (wh or "").split(" - ")
+    if len(parts) >= 2:
+        groups.append(f"{parts[1]} - Bahan Baku")
+    return groups
+
+
+def _has_global_bahan_baku():
+    return bool(
+        frappe.db.exists(
+            "Item", {"disabled": 0, "is_stock_item": 1, "item_group": "Bahan Baku"}
+        )
+    )
+
+
 @frappe.whitelist()
 def get_courier_items(warehouse=None, company=None):
     company = company or _default_company()
@@ -41,7 +58,10 @@ def get_courier_items(warehouse=None, company=None):
         warehouse = allowed[0] if allowed else _default_warehouse(company)
 
     _check_warehouse_access(warehouse)
-    item_group = _branch_bahan_baku_group(warehouse)
+    if _has_global_bahan_baku():
+        item_group = "Bahan Baku"
+    else:
+        item_group = _branch_bahan_baku_group(warehouse)
 
     stock_map = {
         r["item_code"]: r
@@ -106,7 +126,7 @@ def custom_create_stock_entry():
     _check_warehouse_access(to_wh)
     if purpose == "Material Transfer":
         _check_warehouse_access(from_wh)
-    required_group = _branch_bahan_baku_group(to_wh)
+    allowed_groups = _allowed_bahan_baku_groups(to_wh)
     is_admin = _is_courier_admin()
 
     items_list = json.loads(items_raw) if isinstance(items_raw, str) else items_raw
@@ -126,7 +146,7 @@ def custom_create_stock_entry():
 
     for item in items_list:
         item_doc = frappe.get_cached_doc("Item", item.get("item_code"))
-        if not is_admin and item_doc.item_group != required_group:
+        if not is_admin and item_doc.item_group not in allowed_groups:
             frappe.throw(f"Item {item.get('item_code')} bukan milik cabang gudang tujuan")
         se.append(
             "items",

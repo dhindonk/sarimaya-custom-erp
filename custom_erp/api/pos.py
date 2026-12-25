@@ -156,22 +156,49 @@ def custom_get_products(
     warehouse = warehouse or _default_warehouse(company)
     price_list = price_list or "Standard Selling"
 
-    report_res = frappe.call(
-        "frappe.desk.query_report.run",
-        report_name="Stock Projected Qty",
-        filters={"company": company, "warehouse": warehouse},
+    # Read warehouse stock directly from tabBin (faster and avoids report permission quirks in v16)
+    bin_cols = set(frappe.db.get_table_columns("Bin") or [])
+    reserved_col = "reserved_qty_for_pos" if "reserved_qty_for_pos" in bin_cols else "0"
+    bin_rows = frappe.db.sql(
+        f"""
+        SELECT
+            item_code,
+            IFNULL(actual_qty, 0) AS actual_qty,
+            IFNULL(projected_qty, 0) AS projected_qty,
+            IFNULL({reserved_col}, 0) AS reserved_pos
+        FROM `tabBin`
+        WHERE warehouse = %s
+        """,
+        (warehouse,),
+        as_dict=True,
     )
+    accurate_stock_map = {
+        r["item_code"]: {
+            "actual_qty": float(r["actual_qty"] or 0),
+            "projected_qty": float(r["projected_qty"] or 0),
+            "reserved_pos": float(r["reserved_pos"] or 0),
+        }
+        for r in bin_rows
+    }
 
-    accurate_stock_map = {}
-    if report_res and "result" in report_res:
-        for row in report_res["result"]:
-            if isinstance(row, dict):
-                accurate_stock_map[row.get("item_code")] = {
-                    "actual_qty": row.get("actual_qty") or 0,
-                    "projected_qty": row.get("projected_qty") or 0,
-                    "reserved_pos": row.get("reserved_qty_for_pos") or 0,
-                    "uom": row.get("stock_uom"),
-                }
+    # Batch-fetch active selling prices across channel Price Lists
+    target_price_lists = list({price_list, "Standard Selling", "GoFood", "GrabFood", "ShopeeFood"})
+    price_rows = frappe.db.sql(
+        """
+        SELECT item_code, price_list, price_list_rate
+        FROM `tabItem Price`
+        WHERE selling = 1
+          AND price_list IN %s
+          AND (valid_from IS NULL OR valid_from <= CURDATE())
+          AND (valid_upto IS NULL OR valid_upto >= CURDATE())
+        ORDER BY valid_from ASC, modified ASC
+        """,
+        (tuple(target_price_lists),),
+        as_dict=True,
+    )
+    price_map = {}
+    for pr in price_rows:
+        price_map.setdefault(pr["item_code"], {})[pr["price_list"]] = float(pr["price_list_rate"] or 0)
 
     query = """
         SELECT
@@ -181,24 +208,18 @@ def custom_get_products(
             i.image,
             i.item_group,
             i.is_stock_item,
+            i.stock_uom,
             i.custom_base_item_code,
             i.custom_order_source_type,
-            i.custom_display_category,
-            COALESCE(ip.price_list_rate, 0) AS selling_price
+            i.custom_display_category
         FROM `tabItem` i
-        LEFT JOIN `tabItem Price` ip
-            ON ip.item_code = i.name
-            AND ip.price_list = %s
-            AND ip.selling = 1
-            AND (ip.valid_from IS NULL OR ip.valid_from <= CURDATE())
-            AND (ip.valid_upto IS NULL OR ip.valid_upto >= CURDATE())
         WHERE i.disabled = 0
           AND i.is_sales_item = 1
           AND IFNULL(i.item_group, '') NOT LIKE '%%Bahan Baku%%'
     """
 
     conditions = []
-    values = [price_list]
+    values = []
 
     if profile_item_groups:
         if len(profile_item_groups) == 1:
@@ -249,6 +270,16 @@ def custom_get_products(
             item_code, override=p.get("custom_base_item_code")
         )
 
+        item_prices = price_map.get(item_code, {})
+        base_price = float(item_prices.get(price_list, item_prices.get("Standard Selling", 0.0)) or 0.0)
+        channel_prices = {
+            "dineIn": base_price,
+            "takeaway": base_price,
+            "gofood": float(item_prices.get("GoFood", base_price) or 0.0),
+            "grabfood": float(item_prices.get("GrabFood", base_price) or 0.0),
+            "shopeefood": float(item_prices.get("ShopeeFood", base_price) or 0.0),
+        }
+
         if item_code in bundle_map:
             portions = []
             for comp in bundle_map[item_code]:
@@ -264,7 +295,7 @@ def custom_get_products(
             actual_qty = stock_data.get("actual_qty", 0)
             projected_qty = stock_data.get("projected_qty", 0)
             reserved_pos = stock_data.get("reserved_pos", 0)
-            uom = stock_data.get("uom", "")
+            uom = p.get("stock_uom") or ""
 
         final_products.append(
             {
@@ -276,7 +307,8 @@ def custom_get_products(
                 "item_group": clean_group,
                 "order_source_type": order_source_type,
                 "is_default_variant": order_source_type == "dineIn",
-                "selling_price": float(p["selling_price"] or 0),
+                "selling_price": base_price,
+                "channel_prices": channel_prices,
                 "actual_qty": float(actual_qty or 0),
                 "projected_qty": float(projected_qty or 0),
                 "reserved_pos": float(reserved_pos or 0),

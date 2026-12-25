@@ -51,6 +51,7 @@ def setup_sarimaya_workspace():
         {"label": "BOM / Resep", "type": "DocType", "link_to": "BOM", "color": "Grey"},
         {"label": "Mutasi Kas Cabang", "type": "DocType", "link_to": "Branch Cash Mutation", "color": "Teal"},
         {"label": "Owner Dashboard", "type": "URL", "url": "/owner", "color": "Green"},
+        {"label": "Laporan Kas", "type": "URL", "url": "/laporan", "color": "Blue"},
     ]
 
     content = [
@@ -80,9 +81,54 @@ def setup_sarimaya_workspace():
     return ws.name
 
 
+def setup_desktop_icons():
+    """Create/update /desk Desktop Icon tiles for /owner and /laporan."""
+    if not frappe.db.exists("DocType", "Desktop Icon"):
+        return []
+
+    icons = [
+        {
+            "label": "Owner Dashboard",
+            "link": "/owner",
+            "icon": "chart",
+            "bg_color": "blue",
+            "idx": 1,
+        },
+        {
+            "label": "Laporan Kas",
+            "link": "/laporan",
+            "icon": "income",
+            "bg_color": "gray",
+            "idx": 2,
+        },
+    ]
+    saved = []
+    for cfg in icons:
+        if frappe.db.exists("Desktop Icon", cfg["label"]):
+            doc = frappe.get_doc("Desktop Icon", cfg["label"])
+        else:
+            doc = frappe.new_doc("Desktop Icon")
+            doc.label = cfg["label"]
+        doc.icon_type = "App"
+        doc.link_type = "External"
+        doc.link = cfg["link"]
+        doc.app = "custom_erp"
+        doc.icon = cfg["icon"]
+        doc.logo_url = "/assets/erpnext/images/erpnext-logo.svg"
+        doc.bg_color = cfg["bg_color"]
+        doc.hidden = 0
+        doc.standard = 1
+        doc.idx = cfg["idx"]
+        doc.save(ignore_permissions=True)
+        saved.append(doc.name)
+    frappe.cache.delete_key("desktop_icons")
+    return saved
+
+
 def apply_clean_ui():
-    """Apply clean Module Profile and Custom ERP Hub Workspace."""
+    """Apply clean Module Profile, Custom ERP Hub Workspace, and Desktop Icons."""
     mp = setup_clean_module_profile()
     ws = setup_sarimaya_workspace()
+    di = setup_desktop_icons()
     frappe.db.commit()
-    return {"module_profile": mp, "workspace": ws}
+    return {"module_profile": mp, "workspace": ws, "desktop_icons": di}

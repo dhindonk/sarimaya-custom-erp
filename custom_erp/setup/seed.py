@@ -27,6 +27,13 @@ DEFAULT_CUSTOMER_GROUPS = [
     "Takeaway",
 ]
 
+CHANNEL_PRICE_LISTS = [
+    "Standard Selling",
+    "GoFood",
+    "GrabFood",
+    "ShopeeFood",
+]
+
 ERPNEXT_DEFAULT_ITEM_GROUPS = [
     "Products",
     "Raw Material",
@@ -164,6 +171,50 @@ def ensure_pos_write_off_account(company=None, account_name="Beban Selisih Pemba
     return full_name
 
 
+def ensure_shipping_fee_account(company=None, account_name="Biaya Ongkos Kirim"):
+    """Ensure 'Biaya Ongkos Kirim - <ABBR>' exists under Income and return its name."""
+    company = _resolve_company(company)
+    if not company:
+        return None
+
+    abbr = frappe.db.get_value("Company", company, "abbr")
+    full_name = f"{account_name} - {abbr}" if abbr else account_name
+
+    if not frappe.db.exists("Account", full_name):
+        parent_account = (
+            frappe.db.get_value(
+                "Account",
+                {"company": company, "account_name": ["like", "%Indirect Income%"], "is_group": 1},
+                "name",
+            )
+            or frappe.db.get_value(
+                "Account",
+                {"company": company, "root_type": "Income", "is_group": 1},
+                "name",
+            )
+        )
+        if parent_account:
+            acc = frappe.get_doc(
+                {
+                    "doctype": "Account",
+                    "account_name": account_name,
+                    "parent_account": parent_account,
+                    "company": company,
+                    "root_type": "Income",
+                    "account_type": "Income Account",
+                    "is_group": 0,
+                }
+            )
+            acc.insert(ignore_permissions=True)
+            full_name = acc.name
+        else:
+            full_name = frappe.db.get_value(
+                "Account", {"company": company, "root_type": "Income", "is_group": 0}, "name"
+            )
+
+    return full_name
+
+
 def cleanup_unused_modes_of_payment():
     """Remove unused default ERPNext Modes of Payment."""
     deleted = []
@@ -232,6 +283,32 @@ def seed_modes_of_payment(modes=None, company=None):
             if not has_company:
                 doc.append("accounts", {"company": company, "default_account": default_acc})
                 doc.save(ignore_permissions=True)
+    return created
+
+
+def seed_channel_price_lists(company=None, price_lists=None):
+    """Ensure Selling Price Lists for Dine In/Takeaway and online channels exist."""
+    company = _resolve_company(company)
+    currency = (frappe.db.get_value("Company", company, "default_currency") if company else None) or "IDR"
+    created = []
+    for pl_name in price_lists or CHANNEL_PRICE_LISTS:
+        if not frappe.db.exists("Price List", pl_name):
+            doc = frappe.get_doc(
+                {
+                    "doctype": "Price List",
+                    "price_list_name": pl_name,
+                    "currency": currency,
+                    "selling": 1,
+                    "buying": 0,
+                    "enabled": 1,
+                }
+            )
+            doc.insert(ignore_permissions=True)
+            created.append(pl_name)
+        else:
+            vals = frappe.db.get_value("Price List", pl_name, ["selling", "enabled"], as_dict=True)
+            if vals and (not vals.selling or not vals.enabled):
+                frappe.db.set_value("Price List", pl_name, {"selling": 1, "enabled": 1})
     return created
 
 
@@ -332,7 +409,9 @@ def run(company=None, branches=None, cleanup_item_groups=True):
     pos_invoice_type = ensure_pos_settings()
     pos_delete_roles = ensure_pos_invoice_delete_permission()
     write_off_account = ensure_pos_write_off_account(company=company)
+    shipping_fee_account = ensure_shipping_fee_account(company=company)
     modes = seed_modes_of_payment(company=company)
+    price_lists = seed_channel_price_lists(company=company)
     customer_groups = seed_customer_groups()
     branch_results = [seed_branch(b, company=company) for b in (branches or [])]
 
@@ -345,7 +424,9 @@ def run(company=None, branches=None, cleanup_item_groups=True):
         "pos_settings_invoice_type": pos_invoice_type,
         "pos_invoice_delete_roles": pos_delete_roles,
         "write_off_account": write_off_account,
+        "shipping_fee_account": shipping_fee_account,
         "modes_created": modes,
+        "price_lists_created": price_lists,
         "customer_groups_created": customer_groups,
         "branches": branch_results,
     }

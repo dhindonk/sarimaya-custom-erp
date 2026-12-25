@@ -80,20 +80,28 @@ def _configure_sarimaya_pos_profile(branch_name, company, cashier_email):
                 },
             )
 
-    # Filter Item Groups matching "<Branch> - %" (excluding Bahan Baku)
-    branch_item_groups = frappe.get_all(
+    # Prefer clean global sales Item Groups (no branch prefix); fall back to legacy "<Branch> - %"
+    all_leaf_groups = frappe.get_all(
         "Item Group",
         filters=[
-            ["name", "like", f"{branch_name} - %"],
-            ["name", "not like", "%Bahan Baku%"],
             ["is_group", "=", 0],
+            ["name", "!=", "All Item Groups"],
+            ["name", "not like", "%Bahan Baku%"],
         ],
         order_by="name asc",
         pluck="name",
     )
-    if branch_item_groups:
+    branch_prefixes = tuple(f"{b.lower()} - " for b in SARIMAYA_BRANCHES)
+    global_sales_groups = [
+        ig for ig in all_leaf_groups if not ig.lower().startswith(branch_prefixes)
+    ]
+    legacy_branch_groups = [
+        ig for ig in all_leaf_groups if ig.lower().startswith(f"{branch_name.lower()} - ")
+    ]
+    selected_groups = global_sales_groups or legacy_branch_groups
+    if selected_groups:
         pos.item_groups = []
-        for ig in branch_item_groups:
+        for ig in selected_groups:
             pos.append("item_groups", {"item_group": ig})
 
     # Register branch cashier, default courier (+ Administrator) in Applicable for Users
@@ -114,11 +122,210 @@ def _configure_sarimaya_pos_profile(branch_name, company, cashier_email):
     }
 
 
-def run(company=None, branches=None, default_password=None):
-    """Sarimaya Preset seed: General seed + 4 branches, POS config, Item Group filters, & branch Users.
+def seed_sarimaya_master_data(company=None, dry_run=False):
+    """Idempotently load Sarimaya V2 master data from setup/data/*.xlsx (7 Item Groups, 93 Items, 48 Bundles, Prices)."""
+    import os
+    import openpyxl
+    from custom_erp.setup.seed import seed_channel_price_lists
 
-    Does NOT touch or delete any imported Item, Item Group, Product Bundle, or Item Price.
-    """
+    data_dir = os.path.join(os.path.dirname(__file__), "data")
+    ig_path = os.path.join(data_dir, "Item_Group_V2.xlsx")
+    item_path = os.path.join(data_dir, "Item_V2.xlsx")
+    pb_path = os.path.join(data_dir, "Product_Bundle_V2.xlsx")
+    price_path = os.path.join(data_dir, "Item_Price_V2.xlsx")
+
+    for p in (ig_path, item_path, pb_path, price_path):
+        if not os.path.exists(p):
+            frappe.throw(f"File master data Sarimaya tidak ditemukan: {p}")
+
+    if isinstance(dry_run, str):
+        dry_run = dry_run.strip().lower() in ("1", "true", "yes")
+
+    # 1. Ensure root Item Group 'All Item Groups' exists
+    if not dry_run and not frappe.db.exists("Item Group", "All Item Groups"):
+        if not frappe.db.exists("Item Group", {"is_group": 1}):
+            root = frappe.get_doc(
+                {"doctype": "Item Group", "item_group_name": "All Item Groups", "is_group": 1}
+            )
+            root.insert(ignore_permissions=True)
+
+    root_parent = frappe.db.get_value("Item Group", {"is_group": 1, "name": "All Item Groups"}, "name")
+    if not root_parent:
+        root_parent = frappe.db.get_value("Item Group", {"is_group": 1}, "name")
+
+    # 2. Item Groups
+    wb_ig = openpyxl.load_workbook(ig_path, read_only=True, data_only=True)
+    ig_rows = list(wb_ig["Item Group"].iter_rows(min_row=2, values_only=True))
+    ig_created = 0
+    for name, parent, is_group in ig_rows:
+        if not name:
+            continue
+        name = str(name).strip()
+        if not frappe.db.exists("Item Group", name):
+            if not dry_run:
+                payload = {
+                    "doctype": "Item Group",
+                    "item_group_name": name,
+                    "is_group": int(is_group or 0),
+                }
+                if root_parent:
+                    payload["parent_item_group"] = root_parent
+                frappe.get_doc(payload).insert(ignore_permissions=True)
+            ig_created += 1
+
+    # 3. Ensure 4 Selling Price Lists exist
+    price_lists_created = [] if dry_run else seed_channel_price_lists(company=company)
+
+    # 4. Items
+    wb_it = openpyxl.load_workbook(item_path, read_only=True, data_only=True)
+    it_rows = list(wb_it["Item"].iter_rows(min_row=2, values_only=True))
+    items_created = 0
+    items_updated = 0
+    for code, item_name, group, uom, maintain_stock, allow_sales, val_rate in it_rows:
+        if not code:
+            continue
+        code = str(code).strip()
+        item_name = str(item_name or code).strip()
+        group = str(group).strip()
+        uom = str(uom or "Nos").strip()
+        ms = int(maintain_stock or 0)
+        als = int(allow_sales or 0)
+        vr = float(val_rate or 0)
+        if not frappe.db.exists("Item", code):
+            if not dry_run:
+                doc = frappe.get_doc(
+                    {
+                        "doctype": "Item",
+                        "item_code": code,
+                        "item_name": item_name,
+                        "item_group": group,
+                        "stock_uom": uom,
+                        "is_stock_item": ms,
+                        "is_sales_item": als,
+                        "valuation_rate": vr,
+                        "custom_base_item_code": code if als else "",
+                        "custom_order_source_type": "dineIn" if als else "",
+                        "custom_display_category": group if als else "",
+                    }
+                )
+                doc.insert(ignore_permissions=True)
+            items_created += 1
+        else:
+            if not dry_run:
+                frappe.db.set_value(
+                    "Item",
+                    code,
+                    {
+                        "item_name": item_name,
+                        "item_group": group,
+                        "stock_uom": uom,
+                        "is_stock_item": ms,
+                        "is_sales_item": als,
+                        "disabled": 0,
+                        "custom_base_item_code": code if als else "",
+                        "custom_order_source_type": "dineIn" if als else "",
+                        "custom_display_category": group if als else "",
+                    },
+                )
+            items_updated += 1
+
+    # 5. Product Bundles
+    wb_pb = openpyxl.load_workbook(pb_path, read_only=True, data_only=True)
+    pb_rows = list(wb_pb["Product Bundle"].iter_rows(min_row=2, values_only=True))
+    bundles = {}
+    current_parent = None
+    for rid, parent, comp, qty in pb_rows:
+        if parent and str(parent).strip():
+            current_parent = str(parent).strip()
+            bundles.setdefault(current_parent, [])
+        if current_parent and comp:
+            bundles[current_parent].append(
+                {"item_code": str(comp).strip(), "qty": float(qty or 1)}
+            )
+
+    bundles_created = 0
+    bundles_updated = 0
+    for parent_code, comps in bundles.items():
+        if not comps:
+            continue
+        if not frappe.db.exists("Product Bundle", parent_code):
+            if not dry_run:
+                pb = frappe.get_doc(
+                    {
+                        "doctype": "Product Bundle",
+                        "new_item_code": parent_code,
+                        "items": comps,
+                    }
+                )
+                pb.insert(ignore_permissions=True)
+            bundles_created += 1
+        else:
+            if not dry_run:
+                pb = frappe.get_doc("Product Bundle", parent_code)
+                pb.disabled = 0
+                pb.items = []
+                for c in comps:
+                    pb.append("items", c)
+                pb.save(ignore_permissions=True)
+            bundles_updated += 1
+
+    # 6. Item Prices
+    wb_pr = openpyxl.load_workbook(price_path, read_only=True, data_only=True)
+    pr_rows = list(wb_pr["Item Price"].iter_rows(min_row=2, values_only=True))
+    prices_created = 0
+    prices_updated = 0
+    for code, pl_name, rate, selling, currency in pr_rows:
+        if not code or not pl_name:
+            continue
+        code = str(code).strip()
+        pl_name = str(pl_name).strip()
+        rate = float(rate or 0)
+        if rate <= 0:
+            continue
+        existing = frappe.db.get_value(
+            "Item Price",
+            {"item_code": code, "price_list": pl_name, "selling": 1},
+            ["name", "price_list_rate"],
+            as_dict=True,
+        )
+        if not existing:
+            if not dry_run:
+                frappe.get_doc(
+                    {
+                        "doctype": "Item Price",
+                        "item_code": code,
+                        "price_list": pl_name,
+                        "price_list_rate": rate,
+                        "selling": int(selling or 1),
+                        "currency": str(currency or "IDR").strip(),
+                    }
+                ).insert(ignore_permissions=True)
+            prices_created += 1
+        else:
+            if not dry_run and abs(float(existing.price_list_rate or 0) - rate) >= 0.01:
+                frappe.db.set_value("Item Price", existing.name, "price_list_rate", rate)
+            prices_updated += 1
+
+    if not dry_run:
+        frappe.db.commit()
+
+    return {
+        "dry_run": dry_run,
+        "item_groups_created": ig_created,
+        "price_lists_created": price_lists_created,
+        "items": {"total": len(it_rows), "created": items_created, "updated": items_updated},
+        "bundles": {"total": len(bundles), "created": bundles_created, "updated": bundles_updated},
+        "prices": {"total": len(pr_rows), "created": prices_created, "updated": prices_updated},
+    }
+
+
+def run(company=None, branches=None, default_password=None, include_master_data=True, include_stock=False):
+    """Sarimaya Preset seed: General seed + optional V2 master data + 4 branches, POS config, Users, images, & optional stock."""
+    if isinstance(include_master_data, str):
+        include_master_data = include_master_data.strip().lower() in ("1", "true", "yes")
+    if isinstance(include_stock, str):
+        include_stock = include_stock.strip().lower() in ("1", "true", "yes")
+
     target_branches = branches or SARIMAYA_BRANCHES
     result = run_general_seed(company=company, branches=target_branches, cleanup_item_groups=True)
 
@@ -127,6 +334,9 @@ def run(company=None, branches=None, default_password=None):
         or frappe.defaults.get_global_default("company")
         or frappe.db.get_value("Company", {}, "name")
     )
+
+    if include_master_data:
+        result["master_data"] = seed_sarimaya_master_data(company=resolved_company, dry_run=False)
 
     users_created = []
     pos_configured = []
@@ -158,6 +368,8 @@ def run(company=None, branches=None, default_password=None):
     result["users"] = users_created
     result["pos_configured"] = pos_configured
     result["images"] = seed_item_images(only_default_variant=True, overwrite=False, dry_run=False)
+    if include_stock:
+        result["stock"] = seed_stock(target_menu_qty=100, branches=target_branches, company=resolved_company)
     return result
 
 
@@ -211,6 +423,16 @@ def seed_stock(target_menu_qty=100, branches=None, company=None, top_up=True, dr
             branch_items = frappe.get_all(
                 "Item",
                 filters={"disabled": 0, "item_group": ["in", item_groups]},
+                fields=["name", "is_stock_item", "stock_uom"],
+            )
+        if not branch_items:
+            branch_items = frappe.get_all(
+                "Item",
+                filters=[
+                    ["disabled", "=", 0],
+                    ["is_sales_item", "=", 1],
+                    ["item_group", "not like", "%Bahan Baku%"],
+                ],
                 fields=["name", "is_stock_item", "stock_uom"],
             )
 

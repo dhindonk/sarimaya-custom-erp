@@ -7,14 +7,13 @@ PREFERRED_BRANCHES = ("POS - Ciwaringin", "POS - Merdeka", "POS - Dramaga", "POS
 CHANNELS = ("Dine In", "Takeaway", "GoFood", "GrabFood", "ShopeeFood")
 SUFFIX_TO_CHANNEL = {"-GFD": "GoFood", "-GRB": "GrabFood", "-SHP": "ShopeeFood"}
 
-# Channel share & invoice count per day (total 8 invoices/day across 4 branches)
-DAILY_CHANNEL_PLAN = (
-    ("GrabFood", 0.40, 2),
-    ("ShopeeFood", 0.28, 2),
-    ("GoFood", 0.22, 2),
-    ("Takeaway", 0.07, 1),
-    ("Dine In", 0.03, 1),
-)
+CHANNEL_PRICE_LIST = {
+    "Dine In": "Standard Selling",
+    "Takeaway": "Standard Selling",
+    "GoFood": "GoFood",
+    "GrabFood": "GrabFood",
+    "ShopeeFood": "ShopeeFood",
+}
 
 
 def _resolve_company():
@@ -42,62 +41,55 @@ def _ensure_customer():
 
 
 def _ensure_items():
-    item_group = frappe.db.get_value("Item Group", {"is_group": 0}, "name") or "All Item Groups"
-    uom = frappe.db.get_value("UOM", "Pcs", "name") or frappe.db.get_value("UOM", {}, "name") or "Nos"
-
-    def _create_fallback(code, name, rate, base_code=""):
-        if not frappe.db.exists("Item", code):
-            frappe.get_doc({
-                "doctype": "Item",
-                "item_code": code,
-                "item_name": name,
-                "item_group": item_group,
-                "stock_uom": uom,
-                "is_stock_item": 0,
-                "is_sales_item": 1,
-                "standard_rate": rate,
-                "custom_base_item_code": base_code,
-            }).insert(ignore_permissions=True)
-        return {
-            "name": code,
-            "item_name": name,
-            "standard_rate": rate,
-            "custom_base_item_code": base_code,
-        }
-
-    raw_base = frappe.get_all(
+    raw_items = frappe.get_all(
         "Item",
-        filters={"disabled": 0, "is_sales_item": 1, "has_variants": 0, "name": ["not like", "%-GFD"]},
-        fields=["name", "item_name", "standard_rate", "custom_base_item_code"],
-        limit=25,
+        filters={"disabled": 0, "is_sales_item": 1, "has_variants": 0},
+        fields=["name", "item_name", "standard_rate"],
+        limit_page_length=60,
     )
-    base_items = [
-        it for it in raw_base
-        if not any(it["name"].endswith(suf) for suf in SUFFIX_TO_CHANNEL)
-    ][:8]
-    if not base_items:
-        base_items = [
-            _create_fallback("DUMMY-AYAM-BAKAR", "Nasi Ayam Bakar", 28000),
-            _create_fallback("DUMMY-ES-TEH", "Es Teh Manis", 8000),
-        ]
+    if not raw_items:
+        item_group = frappe.db.get_value("Item Group", {"is_group": 0}, "name") or "All Item Groups"
+        uom = frappe.db.get_value("UOM", "Pcs", "name") or frappe.db.get_value("UOM", {}, "name") or "Nos"
+        for code, name, rate in (
+            ("DUMMY-AYAM-BAKAR", "Nasi Ayam Bakar", 28000),
+            ("DUMMY-ES-TEH", "Es Teh Manis", 8000),
+        ):
+            if not frappe.db.exists("Item", code):
+                frappe.get_doc({
+                    "doctype": "Item",
+                    "item_code": code,
+                    "item_name": name,
+                    "item_group": item_group,
+                    "stock_uom": uom,
+                    "is_stock_item": 0,
+                    "is_sales_item": 1,
+                    "standard_rate": rate,
+                }).insert(ignore_permissions=True)
+            raw_items.append({"name": code, "item_name": name, "standard_rate": rate})
 
-    buckets = {"Dine In": base_items, "Takeaway": base_items}
-    fallback_defs = {
-        "-GFD": ("DUMMY-AYAM-BAKAR-GFD", "Nasi Ayam Bakar", 34000, "DUMMY-AYAM-BAKAR"),
-        "-GRB": ("DUMMY-AYAM-BAKAR-GRB", "Nasi Ayam Bakar", 34000, "DUMMY-AYAM-BAKAR"),
-        "-SHP": ("DUMMY-AYAM-BAKAR-SHP", "Nasi Ayam Bakar", 33000, "DUMMY-AYAM-BAKAR"),
-    }
-    for suf, ch in SUFFIX_TO_CHANNEL.items():
-        found = frappe.get_all(
-            "Item",
-            filters={"disabled": 0, "is_sales_item": 1, "has_variants": 0, "name": ["like", f"%{suf}"]},
-            fields=["name", "item_name", "standard_rate", "custom_base_item_code"],
-            limit=8,
-        )
-        if not found:
-            found = [_create_fallback(*fallback_defs[suf])]
-        buckets[ch] = found
+    price_rows = frappe.get_all(
+        "Item Price",
+        filters={"selling": 1},
+        fields=["item_code", "price_list", "price_list_rate"],
+        limit_page_length=1000,
+    )
+    price_map = {}
+    for pr in price_rows:
+        if pr["price_list_rate"]:
+            price_map[(pr["item_code"], pr["price_list"])] = float(pr["price_list_rate"])
 
+    buckets = {}
+    for ch, pl in CHANNEL_PRICE_LIST.items():
+        pool = []
+        for it in raw_items:
+            rate = (
+                price_map.get((it["name"], pl))
+                or price_map.get((it["name"], "Standard Selling"))
+                or float(it.get("standard_rate") or 0)
+                or 25000.0
+            )
+            pool.append({"name": it["name"], "item_name": it["item_name"], "rate": rate})
+        buckets[ch] = pool
     return buckets
 
 
@@ -176,12 +168,16 @@ def _build_dates(company):
 
 def _pick_peak_time(rng):
     roll = rng.random()
-    if roll < 0.40:
+    if roll < 0.10:
+        hour = rng.randint(9, 10)
+    elif roll < 0.48:
         hour = rng.randint(11, 13)
-    elif roll < 0.80:
-        hour = rng.randint(18, 20)
-    else:
+    elif roll < 0.62:
         hour = rng.randint(14, 16)
+    elif roll < 0.94:
+        hour = rng.randint(17, 20)
+    else:
+        hour = 21
     return f"{hour:02d}:{rng.randint(0, 59):02d}:00"
 
 
@@ -191,8 +187,8 @@ def _build_invoice_items(rng, pool, target_amount):
     per_item = target_amount / n_items
     items = []
     for i, it in enumerate(chosen):
-        rate = float(it.get("standard_rate") or 25000) or 25000.0
-        qty = max(3, min(15, round(per_item / rate)))
+        rate = float(it.get("rate") or it.get("standard_rate") or 25000) or 25000.0
+        qty = max(1, min(12, round(per_item / rate)))
         items.append({
             "item_code": it["name"],
             "qty": qty,
@@ -236,10 +232,28 @@ def _ensure_pos_opening_entry(company, branch):
     return doc.name
 
 
+def _pick_mode_of_payment(channel, fallback_mop, existing_mops, rng):
+    if channel in ("GrabFood", "ShopeeFood", "GoFood") and channel in existing_mops:
+        return channel
+    weighted = [("Cash", 0.55), ("QRIS", 0.30), ("BCA", 0.10), ("BSI", 0.05)]
+    avail = [(m, w) for m, w in weighted if m in existing_mops]
+    if not avail:
+        return fallback_mop
+    total_w = sum(w for _, w in avail)
+    roll = rng.random() * total_w
+    acc = 0.0
+    for m, w in avail:
+        acc += w
+        if roll <= acc:
+            return m
+    return avail[0][0]
+
+
 def _make_pos_invoice(
     company, customer, branch, items, posting_date, posting_time, channel, idx,
-    submit=True, pos_doctype="POS Invoice", allowed_sources=None, discount=0.0
+    submit=True, pos_doctype="POS Invoice", allowed_sources=None, discount=0.0, mode_of_payment=None
 ):
+    mop = mode_of_payment or branch["mode_of_payment"]
     platform_num = f"{channel[:2].upper()}-{1000 + idx}" if channel in ("GoFood", "GrabFood", "ShopeeFood") else ""
     order_source_val = (
         channel if (not allowed_sources or channel in allowed_sources)
@@ -252,6 +266,7 @@ def _make_pos_invoice(
         "customer": customer,
         "pos_profile": branch["name"],
         "set_warehouse": branch["warehouse"],
+        "selling_price_list": CHANNEL_PRICE_LIST.get(channel, "Standard Selling"),
         "is_pos": 1,
         "update_stock": 0,
         "ignore_pricing_rule": 1,
@@ -268,21 +283,27 @@ def _make_pos_invoice(
     }
     if pos_doctype == "Sales Invoice":
         payload["due_date"] = posting_date.isoformat()
+    else:
+        payload["payments"] = [{"mode_of_payment": mop, "amount": 0}]
 
     doc = frappe.get_doc(payload)
     doc.insert(ignore_permissions=True)
     if submit:
-        doc.append("payments", {
-            "mode_of_payment": branch["mode_of_payment"],
-            "amount": doc.grand_total,
-        })
+        if doc.payments:
+            doc.payments[0].mode_of_payment = mop
+            doc.payments[0].amount = doc.grand_total
+        else:
+            doc.append("payments", {
+                "mode_of_payment": mop,
+                "amount": doc.grand_total,
+            })
         doc.save(ignore_permissions=True)
         doc.submit()
     return doc
 
 
 def _make_sales_invoice(company, customer, branch, item, posting_date, posting_time, idx, paid=True):
-    rate = float(item.get("standard_rate") or 30000) or 30000.0
+    rate = float(item.get("rate") or item.get("standard_rate") or 30000) or 30000.0
     doc = frappe.get_doc({
         "doctype": "Sales Invoice",
         "company": company,
@@ -362,30 +383,37 @@ def run(reset=False):
         _ensure_pos_opening_entry(company, branch)
 
     rng = random.Random(2026)
+    existing_mops = set(frappe.get_all("Mode of Payment", pluck="name"))
     pos_submitted, pos_draft, sales_created = 0, 0, 0
     idx = 0
 
     recent_cutoff = dates[-1] - datetime.timedelta(days=34)
+    today_dt = dates[-1]
     for d_idx, dt in enumerate(dates):
         is_high = dt.weekday() in (4, 5, 6) or dt.day >= 25 or dt.day <= 5
-        daily_target = rng.uniform(3_900_000, 5_600_000) if is_high else rng.uniform(3_000_000, 3_800_000)
+        daily_target = rng.uniform(4_200_000, 6_000_000) if is_high else rng.uniform(3_000_000, 4_400_000)
 
-        if dt >= recent_cutoff:
-            day_plan = [
-                ("GrabFood", 0.40, rng.randint(9, 11) if is_high else rng.randint(8, 10)),
-                ("ShopeeFood", 0.28, rng.randint(6, 8)),
-                ("GoFood", 0.22, rng.randint(4, 6)),
-                ("Takeaway", 0.07, 2),
-                ("Dine In", 0.03, rng.randint(1, 2)),
-            ]
+        if dt == today_dt:
+            weights = {"GrabFood": 0.48, "ShopeeFood": 0.24, "GoFood": 0.18, "Takeaway": 0.06, "Dine In": 0.04}
         else:
-            day_plan = [
-                ("GrabFood", 0.40, 2),
-                ("ShopeeFood", 0.28, 1),
-                ("GoFood", 0.22, 1),
-                ("Takeaway", 0.07, 1),
-                ("Dine In", 0.03, 1),
-            ]
+            raw_w = {
+                "GrabFood": rng.uniform(0.28, 0.46),
+                "ShopeeFood": rng.uniform(0.20, 0.36),
+                "GoFood": rng.uniform(0.16, 0.32),
+                "Takeaway": rng.uniform(0.05, 0.12),
+                "Dine In": rng.uniform(0.02, 0.08),
+            }
+            w_sum = sum(raw_w.values())
+            weights = {k: v / w_sum for k, v in raw_w.items()}
+
+        total_day_inv = rng.randint(21, 28) if dt >= recent_cutoff else rng.randint(7, 9)
+        day_plan = []
+        allocated = 0
+        for ch in ("GrabFood", "ShopeeFood", "GoFood", "Takeaway"):
+            cnt = max(1, round(total_day_inv * weights[ch]))
+            allocated += cnt
+            day_plan.append((ch, weights[ch], cnt))
+        day_plan.append(("Dine In", weights["Dine In"], max(1, total_day_inv - allocated)))
 
         for ch, share, count in day_plan:
             per_inv_target = (daily_target * share) / count
@@ -396,6 +424,7 @@ def run(reset=False):
                 _make_pos_invoice(
                     company, customer, branch, inv_items, dt, _pick_peak_time(rng), ch, idx,
                     submit=True, pos_doctype=pos_doctype, allowed_sources=allowed_sources, discount=discount,
+                    mode_of_payment=_pick_mode_of_payment(ch, branch["mode_of_payment"], existing_mops, rng),
                 )
                 pos_submitted += 1
                 idx += 1
@@ -438,9 +467,187 @@ def run(reset=False):
     }
 
 
+def fix_payment_methods():
+    """Update existing [DUMMY-OWNER-TEST] payment rows so mode_of_payment matches channel."""
+    existing_mops = set(frappe.get_all("Mode of Payment", pluck="name"))
+    if not existing_mops:
+        return {"status": "skipped", "reason": "No Mode of Payment found."}
+
+    rows = frappe.db.sql(
+        """
+        SELECT sip.name AS pay_name,
+               sip.mode_of_payment,
+               COALESCE(NULLIF(pi.custom_order_source, ''), 'Dine In') AS channel
+        FROM `tabSales Invoice Payment` sip
+        INNER JOIN `tabPOS Invoice` pi ON pi.name = sip.parent AND sip.parenttype = 'POS Invoice'
+        WHERE pi.custom_order_note LIKE %s
+        UNION ALL
+        SELECT sip.name AS pay_name,
+               sip.mode_of_payment,
+               COALESCE(NULLIF(si.custom_order_source, ''), 'Takeaway') AS channel
+        FROM `tabSales Invoice Payment` sip
+        INNER JOIN `tabSales Invoice` si ON si.name = sip.parent AND sip.parenttype = 'Sales Invoice'
+        WHERE si.custom_order_note LIKE %s
+        """,
+        (f"%{DUMMY_TAG}%", f"%{DUMMY_TAG}%"),
+        as_dict=True,
+    )
+
+    rng = random.Random(202604)
+    updated = 0
+    for i, r in enumerate(rows, 1):
+        new_mop = _pick_mode_of_payment(r["channel"], r["mode_of_payment"] or "Cash", existing_mops, rng)
+        if new_mop and new_mop != r["mode_of_payment"]:
+            frappe.db.sql(
+                "UPDATE `tabSales Invoice Payment` SET mode_of_payment = %s WHERE name = %s",
+                (new_mop, r["pay_name"]),
+            )
+            updated += 1
+            if updated % 200 == 0:
+                frappe.db.commit()
+
+    frappe.db.commit()
+    return {"status": "updated", "checked": len(rows), "updated": updated}
+
+
+def seed_stock_and_preorders():
+    """Idempotently seed Stock Entries (Material Receipt/Issue) and upcoming Sales Order Pre-Orders."""
+    company = _resolve_company()
+    if not company:
+        frappe.throw("No Company found.")
+    branches = _get_branches(company)
+    if not branches:
+        frappe.throw("No active POS Profile found.")
+
+    today = datetime.date.today()
+    rng = random.Random(202605)
+    result = {"stock_entries": 0, "sales_orders": 0}
+
+    # (a) Stock Entries on stock items (prioritize Bahan Baku / Raw Material)
+    if not frappe.db.exists("Stock Entry", {"remarks": ["like", f"%{DUMMY_TAG}%"]}):
+        stock_items = frappe.db.sql(
+            """
+            SELECT name, item_name, stock_uom, valuation_rate, standard_rate
+            FROM `tabItem`
+            WHERE disabled = 0 AND is_stock_item = 1 AND has_variants = 0
+            ORDER BY CASE
+                WHEN item_group LIKE '%Bahan%' OR item_group LIKE '%Raw%' THEN 0
+                ELSE 1
+            END, name ASC
+            LIMIT 12
+            """,
+            as_dict=True,
+        )
+        if stock_items:
+            for b_idx, branch in enumerate(branches):
+                wh = branch.get("warehouse")
+                if not wh:
+                    continue
+                chosen = stock_items[: min(6, len(stock_items))]
+                receipt_items = []
+                issue_items = []
+                for it in chosen:
+                    rate = float(it.get("valuation_rate") or it.get("standard_rate") or 15000) or 15000.0
+                    in_qty = rng.randint(25, 50)
+                    out_qty = rng.randint(5, 15)
+                    receipt_items.append({
+                        "item_code": it["name"],
+                        "t_warehouse": wh,
+                        "qty": in_qty,
+                        "basic_rate": rate,
+                        "allow_zero_valuation_rate": 1,
+                    })
+                    issue_items.append({
+                        "item_code": it["name"],
+                        "s_warehouse": wh,
+                        "qty": out_qty,
+                        "allow_zero_valuation_rate": 1,
+                    })
+
+                se_in = frappe.get_doc({
+                    "doctype": "Stock Entry",
+                    "stock_entry_type": "Material Receipt",
+                    "company": company,
+                    "set_posting_time": 1,
+                    "posting_date": (today - datetime.timedelta(days=2)).isoformat(),
+                    "posting_time": "08:30:00",
+                    "remarks": f"{DUMMY_TAG} Stok Masuk {branch['name']}",
+                    "items": receipt_items,
+                })
+                se_in.insert(ignore_permissions=True)
+                se_in.submit()
+                result["stock_entries"] += 1
+
+                se_out = frappe.get_doc({
+                    "doctype": "Stock Entry",
+                    "stock_entry_type": "Material Issue",
+                    "company": company,
+                    "set_posting_time": 1,
+                    "posting_date": (today - datetime.timedelta(days=1)).isoformat(),
+                    "posting_time": "17:00:00",
+                    "remarks": f"{DUMMY_TAG} Stok Keluar {branch['name']}",
+                    "items": issue_items,
+                })
+                se_out.insert(ignore_permissions=True)
+                se_out.submit()
+                result["stock_entries"] += 1
+
+    # (b) 12 Upcoming Sales Order Pre-Orders across branches (tomorrow .. +7 days)
+    if not frappe.db.exists("Sales Order", {"custom_order_note": ["like", f"%{DUMMY_TAG}%"]}):
+        customer = _ensure_customer()
+        buckets = _bucket_items_by_channel(_ensure_items())
+        menu_pool = buckets["Takeaway"] or buckets["Dine In"]
+        recipients = (
+            "Ibu Rina Wulandari", "Pak Hendra Wijaya", "PT Maju Bersama", "Ibu Sari Dewi",
+            "Kantor Kelurahan Bogor", "Pak Agus Pratama", "Ibu Maya Putri", "CV Berkah Mandiri",
+            "Pak Dedi Kurniawan", "Ibu Nita Anggraini", "Klinik Sehat Sentosa", "Pak Bambang S.",
+        )
+        delivery_times = ("09:00:00", "11:00:00", "12:00:00", "15:00:00", "17:30:00")
+
+        for i in range(12):
+            branch = branches[i % len(branches)]
+            deliv_date = today + datetime.timedelta(days=(i % 7) + 1)
+            n_items = rng.randint(2, min(3, len(menu_pool)))
+            chosen = rng.sample(menu_pool, n_items)
+            so_items = [
+                {
+                    "item_code": it["name"],
+                    "delivery_date": deliv_date.isoformat(),
+                    "warehouse": branch["warehouse"],
+                    "qty": rng.randint(3, 10),
+                    "rate": float(it.get("standard_rate") or 28000) or 28000.0,
+                    "custom_item_note": "Kemasan box rapi" if j == 0 else "",
+                }
+                for j, it in enumerate(chosen)
+            ]
+            so = frappe.get_doc({
+                "doctype": "Sales Order",
+                "company": company,
+                "customer": customer,
+                "transaction_date": today.isoformat(),
+                "delivery_date": deliv_date.isoformat(),
+                "set_warehouse": branch["warehouse"],
+                "ignore_pricing_rule": 1,
+                "custom_order_source": "Takeaway",
+                "custom_delivery_method": "Dikirim" if i % 3 != 0 else "Diambil",
+                "custom_recipient_name": recipients[i % len(recipients)],
+                "custom_recipient_phone": f"+62-812{10000000 + i * 12345}",
+                "custom_delivery_address": f"Jl. Pajajaran No. {20 + i}, Bogor",
+                "custom_delivery_time": delivery_times[i % len(delivery_times)],
+                "custom_order_note": f"{DUMMY_TAG} Pre-Order #{i + 1} @ {branch['name']}",
+                "items": so_items,
+            })
+            so.insert(ignore_permissions=True)
+            so.submit()
+            result["sales_orders"] += 1
+
+    frappe.db.commit()
+    return {"status": "ok", **result}
+
+
 def cleanup():
-    """Cancel and delete all invoices tagged with [DUMMY-OWNER-TEST]."""
-    deleted = {"POS Invoice": 0, "Sales Invoice": 0, "Payment Entry": 0}
+    """Cancel and delete all invoices, pre-orders, and stock entries tagged with [DUMMY-OWNER-TEST]."""
+    deleted = {"POS Invoice": 0, "Sales Invoice": 0, "Payment Entry": 0, "Sales Order": 0, "Stock Entry": 0}
 
     si_names = frappe.get_all(
         "Sales Invoice",
@@ -464,8 +671,13 @@ def cleanup():
     prev_in_test = getattr(frappe, "in_test", False)
     frappe.in_test = True
     try:
-        for dt in ("POS Invoice", "Sales Invoice"):
-            names = frappe.get_all(dt, filters={"custom_order_note": ["like", f"%{DUMMY_TAG}%"]}, pluck="name")
+        for dt, field in (
+            ("POS Invoice", "custom_order_note"),
+            ("Sales Invoice", "custom_order_note"),
+            ("Sales Order", "custom_order_note"),
+            ("Stock Entry", "remarks"),
+        ):
+            names = frappe.get_all(dt, filters={field: ["like", f"%{DUMMY_TAG}%"]}, pluck="name")
             for name in names:
                 doc = frappe.get_doc(dt, name)
                 if doc.docstatus == 1:

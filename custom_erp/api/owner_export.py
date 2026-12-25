@@ -1028,3 +1028,375 @@ def export_owner_pdf():
     frappe.local.response.filename = f"Laporan_Sarimaya_{date_str}.pdf"
     frappe.local.response.filecontent = pdf_bytes
     frappe.local.response.type = "binary"
+
+
+# ========================================
+# REPORT B EXPORTS: QTY PRODUK TERJUAL
+# ========================================
+
+def _fmt_num_id(val):
+    v = flt(val)
+    if abs(v - round(v)) < 0.001:
+        return f"{round(v):,}".replace(",", ".")
+    return f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+@frappe.whitelist()
+def export_product_sales_excel():
+    import openpyxl
+    from custom_erp.api.owner import _query_product_sales_report_data
+
+    require_owner_access()
+    p = _get_filter_params()
+    start_date, end_date = p["start_date"], p["end_date"]
+    pos_profile, warehouse = _resolve_branch(p["branch_filter"])
+    data = _query_product_sales_report_data(
+        start_date, end_date, pos_profile, warehouse, p["order_source_filter"]
+    )
+    summary = data["summary"]
+    rows = data["rows"]
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Qty Produk Terjual"
+    st = _make_excel_styles()
+
+    branch_lbl = pos_profile or "Semua Cabang"
+    _set_header_banner(
+        ws,
+        st,
+        "QTY PRODUK TERJUAL",
+        f"{format_excel_subtitle(start_date, end_date)} | {branch_lbl}",
+        7,
+    )
+
+    # Summary strip
+    sum_headers = ["Qty Terjual", "Total Harga Beli", "Total Harga Jual Online", "Total Harga Jual di Toko"]
+    sum_vals = [
+        summary["total_qty"],
+        summary["total_buying_cost"],
+        summary["total_online_sales"],
+        summary["total_store_sales"],
+    ]
+    spans = [(1, 1), (2, 3), (4, 5), (6, 7)]
+    ws.row_dimensions[4].height = 20
+    ws.row_dimensions[5].height = 22
+    for (c1, c2), h, val in zip(spans, sum_headers, sum_vals):
+        if c2 > c1:
+            ws.merge_cells(start_row=4, start_column=c1, end_row=4, end_column=c2)
+            ws.merge_cells(start_row=5, start_column=c1, end_row=5, end_column=c2)
+        ws.cell(row=4, column=c1, value=h)
+        _style_range(ws, c1, 4, c2, 4, st["subtitle"])
+        ws.cell(row=5, column=c1, value=val)
+        _style_range(ws, c1, 5, c2, 5, st["num_odd"] if c1 == 1 else st["curr_c_odd"])
+
+    ws.row_dimensions[6].height = 8
+
+    headers = [
+        "Produk",
+        "Kategori",
+        "Qty Terjual",
+        "Harga Beli",
+        "Subtotal",
+        "Harga Jual Online",
+        "Harga Jual di Toko",
+    ]
+    widths = {"A": 34, "B": 24, "C": 13, "D": 15, "E": 16, "F": 18, "G": 18}
+    ws.row_dimensions[7].height = 22
+    for c_idx, h in enumerate(headers, 1):
+        _apply_style(ws.cell(row=7, column=c_idx, value=h), st["header"])
+    for col, w in widths.items():
+        ws.column_dimensions[col].width = w
+
+    row_num = 8
+    for idx, r in enumerate(rows):
+        sfx = "even" if idx % 2 == 0 else "odd"
+        _apply_style(ws.cell(row=row_num, column=1, value=r["item_name"]), st[f"text_l_{sfx}"])
+        _apply_style(ws.cell(row=row_num, column=2, value=r["item_group"]), st[f"text_l_{sfx}"])
+        _apply_style(ws.cell(row=row_num, column=3, value=r["qty_sold"]), st[f"num_{sfx}"])
+        _apply_style(ws.cell(row=row_num, column=4, value=r["buying_price"]), st[f"curr_{sfx}"])
+        _apply_style(ws.cell(row=row_num, column=5, value=r["subtotal"]), st[f"curr_{sfx}"])
+        _apply_style(ws.cell(row=row_num, column=6, value=r["online_unit_price"]), st[f"curr_{sfx}"])
+        _apply_style(ws.cell(row=row_num, column=7, value=r["store_unit_price"]), st[f"curr_{sfx}"])
+        row_num += 1
+
+    ws.row_dimensions[row_num].height = 22
+    ws.merge_cells(start_row=row_num, start_column=1, end_row=row_num, end_column=2)
+    ws.cell(row=row_num, column=1, value="TOTAL")
+    _style_range(ws, 1, row_num, 2, row_num, st["total_label"])
+    _apply_style(ws.cell(row=row_num, column=3, value=summary["total_qty"]), st["total_num"])
+    _apply_style(ws.cell(row=row_num, column=4, value=""), st["total_label"])
+    _apply_style(ws.cell(row=row_num, column=5, value=summary["total_buying_cost"]), st["total_curr"])
+    _apply_style(ws.cell(row=row_num, column=6, value=summary["total_online_sales"]), st["total_curr"])
+    _apply_style(ws.cell(row=row_num, column=7, value=summary["total_store_sales"]), st["total_curr"])
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    date_str = format_smart_date_str(start_date, end_date)
+    frappe.local.response.filename = f"Qty_Produk_Terjual_{date_str}.xlsx"
+    frappe.local.response.filecontent = buf.getvalue()
+    frappe.local.response.type = "binary"
+
+
+@frappe.whitelist()
+def export_product_sales_pdf():
+    import weasyprint
+    from custom_erp.api.owner import _query_product_sales_report_data
+
+    require_owner_access()
+    p = _get_filter_params()
+    start_date, end_date = p["start_date"], p["end_date"]
+    pos_profile, warehouse = _resolve_branch(p["branch_filter"])
+    data = _query_product_sales_report_data(
+        start_date, end_date, pos_profile, warehouse, p["order_source_filter"]
+    )
+    summary = data["summary"]
+    rows = data["rows"]
+    branch_lbl = xml_escape(pos_profile or "Semua Cabang")
+    period_lbl = xml_escape(format_smart_date_str(start_date, end_date))
+
+    tr_html = []
+    for r in rows:
+        tr_html.append(
+            "<tr>"
+            f"<td><strong>{xml_escape(r['item_name'])}</strong></td>"
+            f"<td>{xml_escape(r['item_group'])}</td>"
+            f"<td class='num'>{_fmt_num_id(r['qty_sold'])}</td>"
+            f"<td class='num'>{_fmt_num_id(r['buying_price'])}</td>"
+            f"<td class='num'>{_fmt_num_id(r['subtotal'])}</td>"
+            f"<td class='num'>{_fmt_num_id(r['online_unit_price'])}</td>"
+            f"<td class='num'>{_fmt_num_id(r['store_unit_price'])}</td>"
+            "</tr>"
+        )
+
+    html = f"""<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8" />
+<style>
+  @page {{ size: A4 landscape; margin: 12mm; }}
+  body {{ font-family: Arial, sans-serif; color: #171717; font-size: 9pt; margin: 0; }}
+  h1 {{ font-size: 14pt; margin: 0 0 2pt 0; }}
+  .sub {{ font-size: 9pt; color: #525252; margin-bottom: 10pt; }}
+  .sum-box {{ border: 1px solid #E2E2E2; margin-bottom: 10pt; width: 100%; border-collapse: collapse; }}
+  .sum-box th {{ background: #F5F5F5; text-align: left; padding: 6pt 8pt; font-size: 8pt; color: #525252; border: 1px solid #E2E2E2; }}
+  .sum-box td {{ padding: 7pt 8pt; font-size: 11pt; font-weight: 700; border: 1px solid #E2E2E2; }}
+  table.data {{ width: 100%; border-collapse: collapse; }}
+  table.data th {{ background: #F3F3F3; padding: 6pt 7pt; text-align: left; font-size: 8.5pt; border: 1px solid #E2E2E2; }}
+  table.data td {{ padding: 5pt 7pt; border: 1px solid #EDEDED; }}
+  table.data th.num, table.data td.num {{ text-align: right; }}
+  tr.tot td {{ font-weight: 700; background: #F5F5F5; border-top: 1.5pt solid #171717; }}
+</style></head><body>
+  <h1>Qty Produk Terjual</h1>
+  <div class="sub">{period_lbl} · {branch_lbl}</div>
+  <table class="sum-box">
+    <tr><th>Qty Terjual</th><th>Total Harga Beli</th><th>Total Harga Jual Online</th><th>Total Harga Jual di Toko</th></tr>
+    <tr>
+      <td>{_fmt_num_id(summary['total_qty'])}</td>
+      <td>{_fmt_num_id(summary['total_buying_cost'])}</td>
+      <td>{_fmt_num_id(summary['total_online_sales'])}</td>
+      <td>{_fmt_num_id(summary['total_store_sales'])}</td>
+    </tr>
+  </table>
+  <table class="data">
+    <thead>
+      <tr>
+        <th>Produk</th><th>Kategori</th><th class="num">Qty Terjual</th>
+        <th class="num">Harga Beli</th><th class="num">Subtotal</th>
+        <th class="num">Harga Jual Online</th><th class="num">Harga Jual di Toko</th>
+      </tr>
+    </thead>
+    <tbody>
+      {''.join(tr_html) or "<tr><td colspan='7' style='text-align:center;color:#7C7C7C;padding:12pt;'>Belum ada data penjualan.</td></tr>"}
+      <tr class="tot">
+        <td colspan="2">TOTAL</td>
+        <td class="num">{_fmt_num_id(summary['total_qty'])}</td>
+        <td class="num">-</td>
+        <td class="num">{_fmt_num_id(summary['total_buying_cost'])}</td>
+        <td class="num">{_fmt_num_id(summary['total_online_sales'])}</td>
+        <td class="num">{_fmt_num_id(summary['total_store_sales'])}</td>
+      </tr>
+    </tbody>
+  </table>
+</body></html>"""
+
+    pdf_bytes = weasyprint.HTML(string=html).write_pdf()
+    date_str = format_smart_date_str(start_date, end_date)
+    frappe.local.response.filename = f"Qty_Produk_Terjual_{date_str}.pdf"
+    frappe.local.response.filecontent = pdf_bytes
+    frappe.local.response.type = "binary"
+
+
+# ========================================
+# REPORT A EXPORTS: BAHAN BAKU TERJUAL
+# ========================================
+
+@frappe.whitelist()
+def export_raw_material_excel():
+    import openpyxl
+    from custom_erp.api.owner import _query_raw_material_report_data
+
+    require_owner_access()
+    p = _get_filter_params()
+    start_date, end_date = p["start_date"], p["end_date"]
+    pos_profile, warehouse = _resolve_branch(p["branch_filter"])
+    data = _query_raw_material_report_data(
+        start_date, end_date, pos_profile, warehouse, p["order_source_filter"]
+    )
+    summary = data["summary"]
+    rows = data["rows"]
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Bahan Baku Terjual"
+    st = _make_excel_styles()
+
+    branch_lbl = pos_profile or "Semua Cabang"
+    _set_header_banner(
+        ws,
+        st,
+        "PENJUALAN BERDASARKAN BAHAN BAKU",
+        f"{format_excel_subtitle(start_date, end_date)} | {branch_lbl}",
+        7,
+    )
+
+    sum_headers = ["Jenis Bahan", "Total Qty Terpakai", "Total Menu Terjual", "Estimasi HPP Bahan"]
+    sum_vals = [
+        summary["total_materials"],
+        summary["total_qty_used"],
+        summary["total_menus_sold"],
+        summary["total_material_cost"],
+    ]
+    spans = [(1, 2), (3, 4), (5, 5), (6, 7)]
+    ws.row_dimensions[4].height = 20
+    ws.row_dimensions[5].height = 22
+    for (c1, c2), h, val in zip(spans, sum_headers, sum_vals):
+        if c2 > c1:
+            ws.merge_cells(start_row=4, start_column=c1, end_row=4, end_column=c2)
+            ws.merge_cells(start_row=5, start_column=c1, end_row=5, end_column=c2)
+        ws.cell(row=4, column=c1, value=h)
+        _style_range(ws, c1, 4, c2, 4, st["subtitle"])
+        ws.cell(row=5, column=c1, value=val)
+        _style_range(ws, c1, 5, c2, 5, st["curr_c_odd"] if c1 == 6 else st["num_odd"])
+
+    ws.row_dimensions[6].height = 8
+
+    headers = ["Bahan Baku", "Kode", "Satuan", "Qty Terpakai", "Harga Beli", "Total Nilai", "Stok Saat Ini"]
+    widths = {"A": 32, "B": 24, "C": 10, "D": 14, "E": 15, "F": 16, "G": 14}
+    ws.row_dimensions[7].height = 22
+    for c_idx, h in enumerate(headers, 1):
+        _apply_style(ws.cell(row=7, column=c_idx, value=h), st["header"])
+    for col, w in widths.items():
+        ws.column_dimensions[col].width = w
+
+    row_num = 8
+    for idx, r in enumerate(rows):
+        sfx = "even" if idx % 2 == 0 else "odd"
+        _apply_style(ws.cell(row=row_num, column=1, value=r["item_name"]), st[f"text_l_{sfx}"])
+        _apply_style(ws.cell(row=row_num, column=2, value=r["item_code"]), st[f"text_l_{sfx}"])
+        _apply_style(ws.cell(row=row_num, column=3, value=r["uom"]), st[f"text_{sfx}"])
+        _apply_style(ws.cell(row=row_num, column=4, value=r["qty_used"]), st[f"num_{sfx}"])
+        _apply_style(ws.cell(row=row_num, column=5, value=r["buying_price"]), st[f"curr_{sfx}"])
+        _apply_style(ws.cell(row=row_num, column=6, value=r["total_cost"]), st[f"curr_{sfx}"])
+        _apply_style(ws.cell(row=row_num, column=7, value=r["current_stock"]), st[f"num_{sfx}"])
+        row_num += 1
+
+    ws.row_dimensions[row_num].height = 22
+    ws.merge_cells(start_row=row_num, start_column=1, end_row=row_num, end_column=3)
+    ws.cell(row=row_num, column=1, value="TOTAL")
+    _style_range(ws, 1, row_num, 3, row_num, st["total_label"])
+    _apply_style(ws.cell(row=row_num, column=4, value=summary["total_qty_used"]), st["total_num"])
+    _apply_style(ws.cell(row=row_num, column=5, value=""), st["total_label"])
+    _apply_style(ws.cell(row=row_num, column=6, value=summary["total_material_cost"]), st["total_curr"])
+    _apply_style(ws.cell(row=row_num, column=7, value=""), st["total_label"])
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    date_str = format_smart_date_str(start_date, end_date)
+    frappe.local.response.filename = f"Bahan_Baku_Terjual_{date_str}.xlsx"
+    frappe.local.response.filecontent = buf.getvalue()
+    frappe.local.response.type = "binary"
+
+
+@frappe.whitelist()
+def export_raw_material_pdf():
+    import weasyprint
+    from custom_erp.api.owner import _query_raw_material_report_data
+
+    require_owner_access()
+    p = _get_filter_params()
+    start_date, end_date = p["start_date"], p["end_date"]
+    pos_profile, warehouse = _resolve_branch(p["branch_filter"])
+    data = _query_raw_material_report_data(
+        start_date, end_date, pos_profile, warehouse, p["order_source_filter"]
+    )
+    summary = data["summary"]
+    rows = data["rows"]
+    branch_lbl = xml_escape(pos_profile or "Semua Cabang")
+    period_lbl = xml_escape(format_smart_date_str(start_date, end_date))
+
+    tr_html = []
+    for r in rows:
+        tr_html.append(
+            "<tr>"
+            f"<td><strong>{xml_escape(r['item_name'])}</strong></td>"
+            f"<td>{xml_escape(r['item_code'])}</td>"
+            f"<td>{xml_escape(r['uom'])}</td>"
+            f"<td class='num'>{_fmt_num_id(r['qty_used'])}</td>"
+            f"<td class='num'>{_fmt_num_id(r['buying_price'])}</td>"
+            f"<td class='num'>{_fmt_num_id(r['total_cost'])}</td>"
+            f"<td class='num'>{_fmt_num_id(r['current_stock'])}</td>"
+            "</tr>"
+        )
+
+    html = f"""<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8" />
+<style>
+  @page {{ size: A4 landscape; margin: 12mm; }}
+  body {{ font-family: Arial, sans-serif; color: #171717; font-size: 9pt; margin: 0; }}
+  h1 {{ font-size: 14pt; margin: 0 0 2pt 0; }}
+  .sub {{ font-size: 9pt; color: #525252; margin-bottom: 10pt; }}
+  .sum-box {{ border: 1px solid #E2E2E2; margin-bottom: 10pt; width: 100%; border-collapse: collapse; }}
+  .sum-box th {{ background: #F5F5F5; text-align: left; padding: 6pt 8pt; font-size: 8pt; color: #525252; border: 1px solid #E2E2E2; }}
+  .sum-box td {{ padding: 7pt 8pt; font-size: 11pt; font-weight: 700; border: 1px solid #E2E2E2; }}
+  table.data {{ width: 100%; border-collapse: collapse; }}
+  table.data th {{ background: #F3F3F3; padding: 6pt 7pt; text-align: left; font-size: 8.5pt; border: 1px solid #E2E2E2; }}
+  table.data td {{ padding: 5pt 7pt; border: 1px solid #EDEDED; }}
+  table.data th.num, table.data td.num {{ text-align: right; }}
+  tr.tot td {{ font-weight: 700; background: #F5F5F5; border-top: 1.5pt solid #171717; }}
+</style></head><body>
+  <h1>Penjualan Berdasarkan Bahan Baku</h1>
+  <div class="sub">{period_lbl} · {branch_lbl}</div>
+  <table class="sum-box">
+    <tr><th>Jenis Bahan</th><th>Total Qty Terpakai</th><th>Total Menu Terjual</th><th>Estimasi HPP Bahan</th></tr>
+    <tr>
+      <td>{_fmt_num_id(summary['total_materials'])}</td>
+      <td>{_fmt_num_id(summary['total_qty_used'])}</td>
+      <td>{_fmt_num_id(summary['total_menus_sold'])}</td>
+      <td>{_fmt_num_id(summary['total_material_cost'])}</td>
+    </tr>
+  </table>
+  <table class="data">
+    <thead>
+      <tr>
+        <th>Bahan Baku</th><th>Kode</th><th>Satuan</th>
+        <th class="num">Qty Terpakai</th><th class="num">Harga Beli</th>
+        <th class="num">Total Nilai</th><th class="num">Stok Saat Ini</th>
+      </tr>
+    </thead>
+    <tbody>
+      {''.join(tr_html) or "<tr><td colspan='7' style='text-align:center;color:#7C7C7C;padding:12pt;'>Belum ada data pemakaian bahan baku.</td></tr>"}
+      <tr class="tot">
+        <td colspan="3">TOTAL</td>
+        <td class="num">{_fmt_num_id(summary['total_qty_used'])}</td>
+        <td class="num">-</td>
+        <td class="num">{_fmt_num_id(summary['total_material_cost'])}</td>
+        <td class="num">-</td>
+      </tr>
+    </tbody>
+  </table>
+</body></html>"""
+
+    pdf_bytes = weasyprint.HTML(string=html).write_pdf()
+    date_str = format_smart_date_str(start_date, end_date)
+    frappe.local.response.filename = f"Bahan_Baku_Terjual_{date_str}.pdf"
+    frappe.local.response.filecontent = pdf_bytes
+    frappe.local.response.type = "binary"

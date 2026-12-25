@@ -184,6 +184,7 @@ def _inv_channel_expr(alias, is_pos_invoice=True):
     return (
         f"CASE "
         f"WHEN {alias}.custom_order_source IN ('GoFood', 'GrabFood', 'ShopeeFood') THEN {alias}.custom_order_source "
+        f"WHEN {alias}.selling_price_list IN ('GoFood', 'GrabFood', 'ShopeeFood') THEN {alias}.selling_price_list "
         f"WHEN EXISTS (SELECT 1 FROM {item_tbl} ci WHERE ci.parent = {alias}.name AND ci.item_code LIKE '%%-GFD') THEN 'GoFood' "
         f"WHEN EXISTS (SELECT 1 FROM {item_tbl} ci WHERE ci.parent = {alias}.name AND ci.item_code LIKE '%%-GRB') THEN 'GrabFood' "
         f"WHEN EXISTS (SELECT 1 FROM {item_tbl} ci WHERE ci.parent = {alias}.name AND ci.item_code LIKE '%%-SHP') THEN 'ShopeeFood' "
@@ -216,6 +217,8 @@ def _build_inv_filters(pos_profile, warehouse, order_source_filter, alias, is_po
 def _build_item_channel_expr(item_alias, inv_alias, default_ch):
     return (
         f"CASE "
+        f"WHEN {inv_alias}.custom_order_source IN ('GoFood', 'GrabFood', 'ShopeeFood') THEN {inv_alias}.custom_order_source "
+        f"WHEN {inv_alias}.selling_price_list IN ('GoFood', 'GrabFood', 'ShopeeFood') THEN {inv_alias}.selling_price_list "
         f"WHEN {item_alias}.item_code LIKE '%%-GFD' THEN 'GoFood' "
         f"WHEN {item_alias}.item_code LIKE '%%-GRB' THEN 'GrabFood' "
         f"WHEN {item_alias}.item_code LIKE '%%-SHP' THEN 'ShopeeFood' "
@@ -856,7 +859,7 @@ def owner_invoices():
     pos_profile, warehouse = _resolve_branch(p["branch_filter"])
 
     page = max(1, int(frappe.form_dict.get("page") or 1))
-    page_size = min(100, max(1, int(frappe.form_dict.get("page_size") or 20)))
+    page_size = min(500, max(1, int(frappe.form_dict.get("page_size") or 20)))
     offset = (page - 1) * page_size
     search = (frappe.form_dict.get("search") or "").strip()
 
@@ -971,6 +974,7 @@ def owner_invoice_detail(doctype=None, name=None):
         "phone": phone,
         "cashier": cashier,
         "pos_profile": doc.get("pos_profile") or doc.get("set_warehouse") or "",
+        "selling_price_list": doc.get("selling_price_list") or "Standard Selling",
         "custom_order_source": doc.get("custom_order_source") or ("Dine In" if doctype == "POS Invoice" else "Takeaway"),
         "custom_number_platform": doc.get("custom_number_platform") or "",
         "custom_order_note": doc.get("custom_order_note") or "",
@@ -985,7 +989,17 @@ def owner_invoice_detail(doctype=None, name=None):
                 "item_code": d.item_code,
                 "item_name": d.item_name or d.item_code,
                 "qty": flt(d.qty),
+                "price_list_rate": flt(d.get("price_list_rate")),
+                "discount_amount": flt(d.get("discount_amount")),
+                "discount_percentage": flt(d.get("discount_percentage")),
+                "margin_type": d.get("margin_type") or "",
+                "margin_rate_or_amount": flt(d.get("margin_rate_or_amount")),
                 "rate": flt(d.rate),
+                "price_diff": (
+                    flt(d.rate) - flt(d.get("price_list_rate"))
+                    if flt(d.get("price_list_rate")) > 0 and abs(flt(d.rate) - flt(d.get("price_list_rate"))) >= 0.01
+                    else 0.0
+                ),
                 "amount": flt(d.amount),
                 "custom_item_note": d.get("custom_item_note") or "",
             }
@@ -998,8 +1012,308 @@ def owner_invoice_detail(doctype=None, name=None):
             }
             for pay in doc.get("payments", [])
         ],
+        "subtotal": flt(doc.get("total") or doc.get("net_total") or sum(flt(d.amount) for d in doc.get("items", []))),
         "paid_amount": flt(doc.get("paid_amount")),
         "change_amount": flt(doc.get("change_amount")),
+        "discount_amount": flt(doc.get("discount_amount")),
+        "custom_shipping_fee": flt(
+            doc.get("custom_shipping_fee")
+            or sum(
+                flt(t.get("tax_amount"))
+                for t in (doc.get("taxes") or [])
+                if (t.get("description") or "").strip().lower() == "ongkos kirim"
+            )
+        ),
+        "grand_total": flt(doc.get("grand_total")),
+    }
+
+
+# ========================================
+# PRE-ORDER & TAGIHAN ENDPOINTS
+# ========================================
+
+@frappe.whitelist()
+def owner_preorders():
+    require_owner_access()
+    fd = frappe.form_dict
+    view = (fd.get("view") or "orders").strip().lower()
+    branch_filter = fd.get("branch_filter") or "all"
+    from_date = (fd.get("from_date") or "").strip()
+    to_date = (fd.get("to_date") or "").strip()
+    status_filter = (fd.get("status_filter") or "").strip()
+    search = (fd.get("search") or "").strip()
+    page = max(1, int(fd.get("page") or 1))
+    page_size = min(500, max(1, int(fd.get("page_size") or 20)))
+    offset = (page - 1) * page_size
+
+    _, warehouse = _resolve_branch(branch_filter)
+    today_dt = datetime.date.today()
+    today_str = today_dt.isoformat()
+
+    if view == "invoices":
+        clauses = ["IFNULL(si.is_pos, 0) = 0", "IFNULL(si.is_consolidated, 0) = 0", "si.docstatus IN (0, 1)"]
+        params = []
+        if from_date and to_date:
+            clauses.append("si.posting_date BETWEEN %s AND %s")
+            params.extend([from_date, to_date])
+        elif from_date:
+            clauses.append("si.posting_date >= %s")
+            params.append(from_date)
+        elif to_date:
+            clauses.append("si.posting_date <= %s")
+            params.append(to_date)
+        if warehouse:
+            clauses.append("si.set_warehouse = %s")
+            params.append(warehouse)
+        if status_filter and status_filter != "all":
+            clauses.append("si.status = %s")
+            params.append(status_filter)
+        if search:
+            like = f"%{search}%"
+            clauses.append("(si.name LIKE %s OR si.customer_name LIKE %s OR si.customer LIKE %s)")
+            params.extend([like, like, like])
+
+        where_sql = " AND ".join(clauses)
+        sum_row = frappe.db.sql(f"""
+            SELECT
+                COUNT(si.name) AS total_invoices,
+                IFNULL(SUM(si.grand_total), 0) AS total_amount,
+                IFNULL(SUM(CASE WHEN si.docstatus = 1 THEN IFNULL(si.outstanding_amount, 0) ELSE 0 END), 0) AS total_outstanding,
+                SUM(CASE WHEN si.docstatus = 1 AND IFNULL(si.outstanding_amount, 0) > 0 THEN 1 ELSE 0 END) AS unpaid_count
+            FROM `tabSales Invoice` si
+            WHERE {where_sql}
+        """, params, as_dict=True)[0]
+
+        rows = frappe.db.sql(f"""
+            SELECT
+                si.name,
+                si.posting_date,
+                si.due_date,
+                IFNULL(NULLIF(si.customer_name, ''), IFNULL(si.customer, '')) AS customer_name,
+                COALESCE(NULLIF(pp.name, ''), NULLIF(si.set_warehouse, ''), '') AS branch,
+                COALESCE(NULLIF(si.custom_order_source, ''), 'Takeaway') AS custom_order_source,
+                COALESCE(NULLIF(si.status, ''), CASE WHEN si.docstatus = 0 THEN 'Draft' ELSE 'Submitted' END) AS status,
+                si.grand_total,
+                IFNULL(si.outstanding_amount, 0) AS outstanding_amount,
+                si.docstatus
+            FROM `tabSales Invoice` si
+            LEFT JOIN `tabPOS Profile` pp ON pp.warehouse = si.set_warehouse
+            WHERE {where_sql}
+            ORDER BY si.posting_date DESC, si.creation DESC
+            LIMIT %s OFFSET %s
+        """, params + [page_size, offset], as_dict=True)
+
+        total_count = int(sum_row["total_invoices"] or 0)
+        invoices = [
+            {
+                "name": r["name"],
+                "doctype": "Sales Invoice",
+                "posting_date": str(r["posting_date"]) if r["posting_date"] else "",
+                "due_date": str(r["due_date"]) if r["due_date"] else "",
+                "customer_name": r["customer_name"] or "",
+                "branch": r["branch"] or "",
+                "custom_order_source": r["custom_order_source"] or "",
+                "status": r["status"] or "",
+                "grand_total": flt(r["grand_total"]),
+                "outstanding_amount": flt(r["outstanding_amount"]),
+                "docstatus": int(r["docstatus"] or 0),
+            }
+            for r in rows
+        ]
+        return {
+            "view": "invoices",
+            "date_range": {"from_date": from_date, "to_date": to_date},
+            "summary": {
+                "total_invoices": total_count,
+                "total_amount": flt(sum_row["total_amount"]),
+                "total_outstanding": flt(sum_row["total_outstanding"]),
+                "unpaid_count": int(sum_row["unpaid_count"] or 0),
+            },
+            "invoices": invoices,
+            "total_count": total_count,
+            "page": page,
+            "page_size": page_size,
+            "has_more": (offset + len(invoices)) < total_count,
+        }
+
+    # Default view == "orders" (Sales Order Pre-Orders)
+    if not from_date and not to_date:
+        from_date = today_str
+        to_date = (today_dt + datetime.timedelta(days=30)).isoformat()
+
+    clauses = ["so.docstatus IN (0, 1)"]
+    params = []
+    if from_date and to_date:
+        clauses.append("so.delivery_date BETWEEN %s AND %s")
+        params.extend([from_date, to_date])
+    elif from_date:
+        clauses.append("so.delivery_date >= %s")
+        params.append(from_date)
+    elif to_date:
+        clauses.append("so.delivery_date <= %s")
+        params.append(to_date)
+    if warehouse:
+        clauses.append("so.set_warehouse = %s")
+        params.append(warehouse)
+    if status_filter and status_filter != "all":
+        clauses.append("so.status = %s")
+        params.append(status_filter)
+    if search:
+        like = f"%{search}%"
+        clauses.append(
+            "(so.name LIKE %s OR so.customer_name LIKE %s OR so.customer LIKE %s OR IFNULL(so.custom_recipient_name, '') LIKE %s)"
+        )
+        params.extend([like, like, like, like])
+
+    where_sql = " AND ".join(clauses)
+    sum_row = frappe.db.sql(f"""
+        SELECT
+            COUNT(so.name) AS total_orders,
+            IFNULL(SUM(so.total_qty), 0) AS total_qty,
+            IFNULL(SUM(so.grand_total), 0) AS total_amount,
+            SUM(CASE WHEN so.delivery_date >= %s AND so.status NOT IN ('Completed', 'Closed', 'Cancelled') THEN 1 ELSE 0 END) AS upcoming_count
+        FROM `tabSales Order` so
+        WHERE {where_sql}
+    """, [today_str] + params, as_dict=True)[0]
+
+    recap_rows = frappe.db.sql(f"""
+        SELECT
+            soi.item_code,
+            IFNULL(NULLIF(i.item_name, ''), IFNULL(NULLIF(soi.item_name, ''), soi.item_code)) AS item_name,
+            IFNULL(NULLIF(i.item_group, ''), 'Uncategorized') AS item_group,
+            IFNULL(SUM(soi.qty), 0) AS total_qty,
+            COUNT(DISTINCT soi.parent) AS order_count
+        FROM `tabSales Order Item` soi
+        INNER JOIN `tabSales Order` so ON so.name = soi.parent
+        LEFT JOIN `tabItem` i ON i.name = soi.item_code
+        WHERE {where_sql}
+        GROUP BY soi.item_code, item_name, item_group
+        ORDER BY total_qty DESC
+    """, params, as_dict=True)
+
+    menu_recap = [
+        {
+            "item_code": r["item_code"],
+            "item_name": r["item_name"],
+            "item_group": r["item_group"],
+            "total_qty": flt(r["total_qty"]),
+            "order_count": int(r["order_count"] or 0),
+        }
+        for r in recap_rows
+    ]
+
+    order_rows = frappe.db.sql(f"""
+        SELECT
+            so.name,
+            so.transaction_date,
+            so.delivery_date,
+            IFNULL(so.custom_delivery_time, '') AS custom_delivery_time,
+            IFNULL(NULLIF(so.customer_name, ''), IFNULL(so.customer, '')) AS customer_name,
+            COALESCE(NULLIF(pp.name, ''), NULLIF(so.set_warehouse, ''), '') AS branch,
+            IFNULL(so.custom_delivery_method, '') AS custom_delivery_method,
+            IFNULL(so.custom_recipient_name, '') AS custom_recipient_name,
+            COALESCE(NULLIF(so.status, ''), CASE WHEN so.docstatus = 0 THEN 'Draft' ELSE 'Submitted' END) AS status,
+            IFNULL(so.total_qty, 0) AS total_qty,
+            so.grand_total,
+            so.docstatus
+        FROM `tabSales Order` so
+        LEFT JOIN `tabPOS Profile` pp ON pp.warehouse = so.set_warehouse
+        WHERE {where_sql}
+        ORDER BY so.delivery_date ASC, so.custom_delivery_time ASC, so.creation DESC
+        LIMIT %s OFFSET %s
+    """, params + [page_size, offset], as_dict=True)
+
+    total_count = int(sum_row["total_orders"] or 0)
+    orders = [
+        {
+            "name": r["name"],
+            "transaction_date": str(r["transaction_date"]) if r["transaction_date"] else "",
+            "delivery_date": str(r["delivery_date"]) if r["delivery_date"] else "",
+            "custom_delivery_time": str(r["custom_delivery_time"] or ""),
+            "customer_name": r["customer_name"] or "",
+            "branch": r["branch"] or "",
+            "custom_delivery_method": r["custom_delivery_method"] or "",
+            "custom_recipient_name": r["custom_recipient_name"] or "",
+            "status": r["status"] or "",
+            "total_qty": flt(r["total_qty"]),
+            "grand_total": flt(r["grand_total"]),
+            "docstatus": int(r["docstatus"] or 0),
+        }
+        for r in order_rows
+    ]
+
+    return {
+        "view": "orders",
+        "date_range": {"from_date": from_date, "to_date": to_date},
+        "summary": {
+            "total_orders": total_count,
+            "total_qty": flt(sum_row["total_qty"]),
+            "total_amount": flt(sum_row["total_amount"]),
+            "upcoming_count": int(sum_row["upcoming_count"] or 0),
+        },
+        "menu_recap": menu_recap,
+        "orders": orders,
+        "total_count": total_count,
+        "page": page,
+        "page_size": page_size,
+        "has_more": (offset + len(orders)) < total_count,
+    }
+
+
+@frappe.whitelist()
+def owner_preorder_detail(name=None):
+    require_owner_access()
+    name = name or frappe.form_dict.get("name")
+    if not name:
+        frappe.throw("Sales Order name is required")
+
+    doc = frappe.get_doc("Sales Order", name)
+    cashier = frappe.db.get_value("User", doc.owner, "full_name") or doc.owner
+    branch = (
+        (frappe.db.get_value("POS Profile", {"warehouse": doc.set_warehouse}, "name") if doc.get("set_warehouse") else "")
+        or doc.get("set_warehouse")
+        or ""
+    )
+    phone = (
+        doc.get("contact_mobile")
+        or doc.get("contact_phone")
+        or doc.get("custom_recipient_phone")
+        or (frappe.db.get_value("Customer", doc.customer, "mobile_no") if doc.customer else "")
+        or ""
+    )
+
+    return {
+        "name": doc.name,
+        "doctype": doc.doctype,
+        "transaction_date": str(doc.transaction_date or ""),
+        "delivery_date": str(doc.delivery_date or ""),
+        "custom_delivery_time": str(doc.get("custom_delivery_time") or ""),
+        "status": doc.status or ("Draft" if doc.docstatus == 0 else "Submitted"),
+        "docstatus": int(doc.docstatus or 0),
+        "customer": doc.customer or "",
+        "customer_name": doc.customer_name or doc.customer or "",
+        "phone": phone,
+        "branch": branch,
+        "cashier": cashier,
+        "custom_order_source": doc.get("custom_order_source") or "Takeaway",
+        "custom_order_note": doc.get("custom_order_note") or "",
+        "custom_delivery_method": doc.get("custom_delivery_method") or "",
+        "custom_recipient_name": doc.get("custom_recipient_name") or "",
+        "custom_recipient_phone": doc.get("custom_recipient_phone") or "",
+        "custom_delivery_address": doc.get("custom_delivery_address") or doc.get("address_display") or "",
+        "custom_delivery_location": doc.get("custom_delivery_location") or "",
+        "items": [
+            {
+                "item_code": d.item_code,
+                "item_name": d.item_name or d.item_code,
+                "qty": flt(d.qty),
+                "rate": flt(d.rate),
+                "amount": flt(d.amount),
+                "custom_item_note": d.get("custom_item_note") or "",
+            }
+            for d in doc.get("items", [])
+        ],
+        "net_total": flt(doc.get("total") or doc.get("net_total") or sum(flt(d.amount) for d in doc.get("items", []))),
         "discount_amount": flt(doc.get("discount_amount")),
         "grand_total": flt(doc.get("grand_total")),
     }
@@ -1171,3 +1485,501 @@ def _collect_export_payload():
 def export_data():
     require_owner_access()
     return _collect_export_payload()
+
+
+# ========================================
+# REPORT B: QTY PRODUK TERJUAL
+# REPORT A: PENJUALAN BERDASARKAN BAHAN BAKU
+# ========================================
+
+ONLINE_CHANNELS = ("GoFood", "GrabFood", "ShopeeFood")
+
+
+def _load_bundle_map():
+    rows = frappe.get_all("Product Bundle Item", fields=["parent", "item_code", "qty", "uom"])
+    bundle_map = {}
+    for r in rows:
+        bundle_map.setdefault(r["parent"], []).append(
+            {"item_code": r["item_code"], "qty": flt(r["qty"]), "uom": r.get("uom") or ""}
+        )
+    return bundle_map
+
+
+def _get_item_buying_cost_map(item_codes, bundle_map=None):
+    """Resolve buying cost: Standard Buying Item Price -> valuation_rate -> last_purchase_rate -> bundle sum -> 0."""
+    needed = set(item_codes or [])
+    if bundle_map:
+        for code in list(needed):
+            for comp in bundle_map.get(code, []):
+                needed.add(comp["item_code"])
+    if not needed:
+        return {}
+
+    codes_tuple = tuple(needed)
+    buying_price_rows = frappe.db.sql(
+        """
+        SELECT item_code, price_list_rate
+        FROM `tabItem Price`
+        WHERE buying = 1
+          AND price_list = 'Standard Buying'
+          AND item_code IN %s
+          AND (valid_from IS NULL OR valid_from <= CURDATE())
+          AND (valid_upto IS NULL OR valid_upto >= CURDATE())
+        ORDER BY valid_from ASC, modified ASC
+        """,
+        (codes_tuple,),
+        as_dict=True,
+    )
+    bp_map = {r["item_code"]: flt(r["price_list_rate"]) for r in buying_price_rows if flt(r["price_list_rate"]) > 0}
+
+    meta_rows = frappe.db.sql(
+        """
+        SELECT name, IFNULL(valuation_rate, 0) AS valuation_rate, IFNULL(last_purchase_rate, 0) AS last_purchase_rate
+        FROM `tabItem`
+        WHERE name IN %s
+        """,
+        (codes_tuple,),
+        as_dict=True,
+    )
+    meta_map = {r["name"]: r for r in meta_rows}
+
+    def _unit_cost(code):
+        if bp_map.get(code, 0) > 0:
+            return bp_map[code]
+        m = meta_map.get(code) or {}
+        if flt(m.get("valuation_rate")) > 0:
+            return flt(m.get("valuation_rate"))
+        if flt(m.get("last_purchase_rate")) > 0:
+            return flt(m.get("last_purchase_rate"))
+        return 0.0
+
+    costs = {}
+    for code in item_codes or []:
+        c = _unit_cost(code)
+        if c <= 0 and bundle_map and code in bundle_map:
+            bundle_sum = sum(flt(comp["qty"]) * _unit_cost(comp["item_code"]) for comp in bundle_map[code])
+            c = flt(bundle_sum)
+        costs[code] = flt(c)
+    return costs
+
+
+def _query_product_sales_report_data(start_date, end_date, pos_profile, warehouse, order_source_filter):
+    from custom_erp.api.pos import _clean_item_group, _extract_base_item_code, _get_branch_names
+
+    pi_cl, pi_p = _build_item_filters(pos_profile, warehouse, order_source_filter, "pii", "pi", True)
+    si_cl, si_p = _build_item_filters(pos_profile, warehouse, order_source_filter, "sii", "si", False)
+    pi_ch = _build_item_channel_expr("pii", "pi", "Dine In")
+    si_ch = _build_item_channel_expr("sii", "si", "Takeaway")
+
+    raw_rows = frappe.db.sql(f"""
+        SELECT
+            item_code,
+            IFNULL(NULLIF(item_name, ''), item_code) AS item_name,
+            IFNULL(NULLIF(item_group, ''), 'Uncategorized') AS item_group,
+            IFNULL(custom_base_item_code, '') AS custom_base_item_code,
+            IFNULL(custom_display_category, '') AS custom_display_category,
+            channel,
+            SUM(qty) AS qty,
+            SUM(qty * rate) AS revenue,
+            SUM(CASE WHEN price_list_rate > 0 AND ABS(rate - price_list_rate) >= 0.01
+                     THEN (rate - price_list_rate) * qty ELSE 0 END) AS override_diff
+        FROM (
+            SELECT
+                pii.item_code,
+                COALESCE(NULLIF(i.item_name, ''), pii.item_name, pii.item_code) AS item_name,
+                i.item_group,
+                i.custom_base_item_code,
+                i.custom_display_category,
+                ({pi_ch}) AS channel,
+                pii.qty,
+                pii.rate,
+                IFNULL(pii.price_list_rate, 0) AS price_list_rate
+            FROM `tabPOS Invoice Item` pii
+            INNER JOIN `tabPOS Invoice` pi ON pi.name = pii.parent
+            LEFT JOIN `tabItem` i ON i.name = pii.item_code
+            WHERE pi.posting_date BETWEEN %s AND %s AND pi.docstatus = 1{pi_cl}
+            UNION ALL
+            SELECT
+                sii.item_code,
+                COALESCE(NULLIF(i.item_name, ''), sii.item_name, sii.item_code) AS item_name,
+                i.item_group,
+                i.custom_base_item_code,
+                i.custom_display_category,
+                ({si_ch}) AS channel,
+                sii.qty,
+                sii.rate,
+                IFNULL(sii.price_list_rate, 0) AS price_list_rate
+            FROM `tabSales Invoice Item` sii
+            INNER JOIN `tabSales Invoice` si ON si.name = sii.parent
+            LEFT JOIN `tabItem` i ON i.name = sii.item_code
+            WHERE si.posting_date BETWEEN %s AND %s AND si.docstatus = 1 AND IFNULL(si.is_consolidated, 0) = 0{si_cl}
+        ) combined
+        GROUP BY item_code, item_name, item_group, custom_base_item_code, custom_display_category, channel
+    """, [start_date, end_date] + pi_p + [start_date, end_date] + si_p, as_dict=True)
+
+    branch_names = _get_branch_names()
+    bundle_map = _load_bundle_map()
+    all_codes = {r["item_code"] for r in raw_rows}
+    for r in raw_rows:
+        bc = _extract_base_item_code(r["item_code"], override=r.get("custom_base_item_code"))
+        if bc:
+            all_codes.add(bc)
+    cost_map = _get_item_buying_cost_map(all_codes, bundle_map=bundle_map)
+
+    grouped = {}
+    for r in raw_rows:
+        base_code = _extract_base_item_code(r["item_code"], override=r.get("custom_base_item_code")) or r["item_code"]
+        clean_group = _clean_item_group(
+            r["item_group"], branch_names=branch_names, override=r.get("custom_display_category")
+        ) or "Uncategorized"
+        key = base_code.strip().upper()
+        if key not in grouped:
+            unit_buy = cost_map.get(base_code) or cost_map.get(r["item_code"]) or 0.0
+            grouped[key] = {
+                "item_code": base_code,
+                "item_name": r["item_name"] or base_code,
+                "item_group": clean_group,
+                "qty_sold": 0.0,
+                "buying_price": flt(unit_buy),
+                "online_qty": 0.0,
+                "online_revenue": 0.0,
+                "store_qty": 0.0,
+                "store_revenue": 0.0,
+                "override_diff_total": 0.0,
+            }
+        g = grouped[key]
+        qty = flt(r["qty"])
+        rev = flt(r["revenue"])
+        g["qty_sold"] += qty
+        g["override_diff_total"] += flt(r["override_diff"])
+        if r["channel"] in ONLINE_CHANNELS:
+            g["online_qty"] += qty
+            g["online_revenue"] += rev
+        else:
+            g["store_qty"] += qty
+            g["store_revenue"] += rev
+
+    rows = []
+    total_qty = 0.0
+    total_buying_cost = 0.0
+    total_online_sales = 0.0
+    total_store_sales = 0.0
+
+    for g in grouped.values():
+        qty_sold = flt(g["qty_sold"])
+        buying_price = flt(g["buying_price"])
+        subtotal = flt(qty_sold * buying_price)
+        online_unit_price = flt(g["online_revenue"] / g["online_qty"]) if g["online_qty"] > 0 else 0.0
+        store_unit_price = flt(g["store_revenue"] / g["store_qty"]) if g["store_qty"] > 0 else 0.0
+        total_qty += qty_sold
+        total_buying_cost += subtotal
+        total_online_sales += g["online_revenue"]
+        total_store_sales += g["store_revenue"]
+        rows.append(
+            {
+                "item_code": g["item_code"],
+                "item_name": g["item_name"],
+                "item_group": g["item_group"],
+                "qty_sold": qty_sold,
+                "buying_price": buying_price,
+                "subtotal": subtotal,
+                "online_qty": flt(g["online_qty"]),
+                "online_revenue": flt(g["online_revenue"]),
+                "online_unit_price": online_unit_price,
+                "store_qty": flt(g["store_qty"]),
+                "store_revenue": flt(g["store_revenue"]),
+                "store_unit_price": store_unit_price,
+                "total_revenue": flt(g["online_revenue"] + g["store_revenue"]),
+                "override_diff_total": flt(g["override_diff_total"]),
+            }
+        )
+
+    rows.sort(key=lambda x: (x["item_name"] or "").lower())
+    return {
+        "date_range": {"start_date": start_date, "end_date": end_date},
+        "summary": {
+            "total_qty": total_qty,
+            "total_buying_cost": total_buying_cost,
+            "total_online_sales": total_online_sales,
+            "total_store_sales": total_store_sales,
+            "total_revenue": total_online_sales + total_store_sales,
+            "product_count": len(rows),
+        },
+        "rows": rows,
+    }
+
+
+@frappe.whitelist()
+def owner_product_sales_report():
+    require_owner_access()
+    p = _get_filter_params()
+    pos_profile, warehouse = _resolve_branch(p["branch_filter"])
+    return _query_product_sales_report_data(
+        p["start_date"], p["end_date"], pos_profile, warehouse, p["order_source_filter"]
+    )
+
+
+def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse, order_source_filter):
+    from custom_erp.api.pos import BRANCH_PREFIX_RE
+
+    pi_cl, pi_p = _build_item_filters(pos_profile, warehouse, order_source_filter, "pii", "pi", True)
+    si_cl, si_p = _build_item_filters(pos_profile, warehouse, order_source_filter, "sii", "si", False)
+
+    inv_items = frappe.db.sql(f"""
+        SELECT
+            parent,
+            doctype,
+            item_code,
+            COALESCE(NULLIF(item_name, ''), item_code) AS item_name,
+            IFNULL(is_stock_item, 0) AS is_stock_item,
+            SUM(qty) AS qty
+        FROM (
+            SELECT
+                pi.name AS parent,
+                'POS Invoice' AS doctype,
+                pii.item_code,
+                COALESCE(NULLIF(i.item_name, ''), pii.item_name, pii.item_code) AS item_name,
+                IFNULL(i.is_stock_item, 0) AS is_stock_item,
+                pii.qty
+            FROM `tabPOS Invoice Item` pii
+            INNER JOIN `tabPOS Invoice` pi ON pi.name = pii.parent
+            LEFT JOIN `tabItem` i ON i.name = pii.item_code
+            WHERE pi.posting_date BETWEEN %s AND %s AND pi.docstatus = 1{pi_cl}
+            UNION ALL
+            SELECT
+                si.name AS parent,
+                'Sales Invoice' AS doctype,
+                sii.item_code,
+                COALESCE(NULLIF(i.item_name, ''), sii.item_name, sii.item_code) AS item_name,
+                IFNULL(i.is_stock_item, 0) AS is_stock_item,
+                sii.qty
+            FROM `tabSales Invoice Item` sii
+            INNER JOIN `tabSales Invoice` si ON si.name = sii.parent
+            LEFT JOIN `tabItem` i ON i.name = sii.item_code
+            WHERE si.posting_date BETWEEN %s AND %s AND si.docstatus = 1 AND IFNULL(si.is_consolidated, 0) = 0{si_cl}
+        ) combined
+        GROUP BY parent, doctype, item_code, item_name, is_stock_item
+    """, [start_date, end_date] + pi_p + [start_date, end_date] + si_p, as_dict=True)
+
+    # Fetch packed items grouped ONCE per (parent, parent_item, item_code) to avoid duplicate inflation
+    inv_names = list({r["parent"] for r in inv_items})
+    packed_map = {}
+    if inv_names:
+        chunk_size = 500
+        for i in range(0, len(inv_names), chunk_size):
+            chunk = tuple(inv_names[i : i + chunk_size])
+            p_rows = frappe.db.sql(
+                """
+                SELECT parent, parent_item, item_code, SUM(qty) AS qty
+                FROM `tabPacked Item`
+                WHERE parent IN %s
+                GROUP BY parent, parent_item, item_code
+                """,
+                (chunk,),
+                as_dict=True,
+            )
+            for pr in p_rows:
+                packed_map.setdefault((pr["parent"], pr["parent_item"]), []).append(
+                    {"item_code": pr["item_code"], "qty": flt(pr["qty"])}
+                )
+
+    bundle_map = _load_bundle_map()
+
+    materials = {}
+    total_menus_sold = 0.0
+
+    def _ensure_material(raw_code):
+        norm_code = BRANCH_PREFIX_RE.sub("", (raw_code or "").strip()) or raw_code
+        entry = materials.setdefault(
+            norm_code,
+            {
+                "item_code": norm_code,
+                "raw_codes": set(),
+                "qty_used": 0.0,
+                "stock_in": 0.0,
+                "stock_out": 0.0,
+                "menus": {},
+            },
+        )
+        entry["raw_codes"].add(raw_code)
+        return entry
+
+    def _add_material(raw_code, used_qty, menu_name, menu_qty):
+        entry = _ensure_material(raw_code)
+        entry["qty_used"] += flt(used_qty)
+        mkey = (menu_name or "").strip() or "Menu"
+        m_entry = entry["menus"].setdefault(mkey, {"item_name": mkey, "menu_qty": 0.0, "material_qty": 0.0})
+        m_entry["menu_qty"] += flt(menu_qty)
+        m_entry["material_qty"] += flt(used_qty)
+
+    for row in inv_items:
+        parent = row["parent"]
+        code = row["item_code"]
+        menu_name = row["item_name"] or code
+        sold_qty = flt(row["qty"])
+        if sold_qty <= 0:
+            continue
+        total_menus_sold += sold_qty
+
+        packed_comps = packed_map.get((parent, code))
+        if packed_comps:
+            for comp in packed_comps:
+                _add_material(comp["item_code"], comp["qty"], menu_name, sold_qty)
+        elif code in bundle_map:
+            for comp in bundle_map[code]:
+                _add_material(comp["item_code"], sold_qty * flt(comp["qty"]), menu_name, sold_qty)
+        elif int(row.get("is_stock_item") or 0) == 1:
+            _add_material(code, sold_qty, menu_name, sold_qty)
+
+    # Stock Ledger Entry movements (Stok Masuk / Stok Keluar from Stock Entries, etc.)
+    sle_where = "sle.is_cancelled = 0 AND sle.posting_date BETWEEN %s AND %s"
+    sle_params = [start_date, end_date]
+    if warehouse:
+        sle_where += " AND sle.warehouse = %s"
+        sle_params.append(warehouse)
+    sle_rows = frappe.db.sql(
+        f"""
+        SELECT
+            sle.item_code,
+            IFNULL(SUM(CASE WHEN sle.actual_qty > 0 THEN sle.actual_qty ELSE 0 END), 0) AS stock_in,
+            IFNULL(SUM(CASE WHEN sle.actual_qty < 0 THEN ABS(sle.actual_qty) ELSE 0 END), 0) AS stock_out
+        FROM `tabStock Ledger Entry` sle
+        WHERE {sle_where}
+        GROUP BY sle.item_code
+        """,
+        sle_params,
+        as_dict=True,
+    )
+    for sr in sle_rows:
+        s_in = flt(sr["stock_in"])
+        s_out = flt(sr["stock_out"])
+        if s_in == 0 and s_out == 0:
+            continue
+        entry = _ensure_material(sr["item_code"])
+        entry["stock_in"] += s_in
+        entry["stock_out"] += s_out
+
+    if not materials:
+        return {
+            "date_range": {"start_date": start_date, "end_date": end_date},
+            "summary": {
+                "total_materials": 0,
+                "total_qty_used": 0.0,
+                "total_stock_in": 0.0,
+                "total_stock_out": 0.0,
+                "total_menus_sold": 0.0,
+                "total_material_cost": 0.0,
+            },
+            "rows": [],
+        }
+
+    all_mat_codes = set(materials.keys())
+    for m in materials.values():
+        all_mat_codes.update(m["raw_codes"])
+
+    meta_map = {}
+    stock_map = {}
+    if all_mat_codes:
+        codes_tuple = tuple(all_mat_codes)
+        for it in frappe.db.sql(
+            "SELECT name, item_name, stock_uom FROM `tabItem` WHERE name IN %s",
+            (codes_tuple,),
+            as_dict=True,
+        ):
+            meta_map[it["name"]] = it
+
+        if warehouse:
+            bin_rows = frappe.db.sql(
+                """
+                SELECT item_code, SUM(actual_qty) AS qty
+                FROM `tabBin`
+                WHERE warehouse = %s AND item_code IN %s
+                GROUP BY item_code
+                """,
+                (warehouse, codes_tuple),
+                as_dict=True,
+            )
+        else:
+            bin_rows = frappe.db.sql(
+                """
+                SELECT b.item_code, SUM(b.actual_qty) AS qty
+                FROM `tabBin` b
+                INNER JOIN `tabWarehouse` w ON w.name = b.warehouse AND w.is_group = 0
+                WHERE b.item_code IN %s
+                GROUP BY b.item_code
+                """,
+                (codes_tuple,),
+                as_dict=True,
+            )
+        stock_map = {b["item_code"]: flt(b["qty"]) for b in bin_rows}
+
+    cost_map = _get_item_buying_cost_map(all_mat_codes)
+
+    rows = []
+    total_qty_used = 0.0
+    total_stock_in = 0.0
+    total_stock_out = 0.0
+    total_material_cost = 0.0
+    for norm_code, data in materials.items():
+        meta = meta_map.get(norm_code) or next(
+            (meta_map[rc] for rc in data["raw_codes"] if rc in meta_map), {}
+        )
+        buying_price = cost_map.get(norm_code) or next(
+            (cost_map[rc] for rc in data["raw_codes"] if cost_map.get(rc, 0) > 0), 0.0
+        )
+        current_stock = stock_map.get(norm_code, 0.0)
+        if current_stock == 0.0 and len(data["raw_codes"]) > 1:
+            current_stock = sum(stock_map.get(rc, 0.0) for rc in data["raw_codes"] if rc != norm_code)
+
+        qty_used = flt(data["qty_used"])
+        stock_in = flt(data["stock_in"])
+        sle_out = flt(data["stock_out"])
+        stock_out = sle_out if sle_out > 0 else qty_used
+        total_cost = flt(qty_used * buying_price)
+        total_qty_used += qty_used
+        total_stock_in += stock_in
+        total_stock_out += stock_out
+        total_material_cost += total_cost
+
+        menu_breakdown = sorted(
+            data["menus"].values(), key=lambda x: x["material_qty"], reverse=True
+        )
+        rows.append(
+            {
+                "item_code": norm_code,
+                "item_name": meta.get("item_name") or norm_code,
+                "uom": meta.get("stock_uom") or "Nos",
+                "qty_used": qty_used,
+                "stock_in": stock_in,
+                "stock_out": stock_out,
+                "buying_price": flt(buying_price),
+                "total_cost": total_cost,
+                "current_stock": flt(current_stock),
+                "menu_count": len(menu_breakdown),
+                "menu_breakdown": menu_breakdown,
+            }
+        )
+
+    rows.sort(key=lambda x: (x["stock_out"], x["stock_in"]), reverse=True)
+    return {
+        "date_range": {"start_date": start_date, "end_date": end_date},
+        "summary": {
+            "total_materials": len(rows),
+            "total_qty_used": total_qty_used,
+            "total_stock_in": total_stock_in,
+            "total_stock_out": total_stock_out,
+            "total_menus_sold": total_menus_sold,
+            "total_material_cost": total_material_cost,
+        },
+        "rows": rows,
+    }
+
+
+@frappe.whitelist()
+def owner_raw_material_report():
+    require_owner_access()
+    p = _get_filter_params()
+    pos_profile, warehouse = _resolve_branch(p["branch_filter"])
+    return _query_raw_material_report_data(
+        p["start_date"], p["end_date"], pos_profile, warehouse, p["order_source_filter"]
+    )
