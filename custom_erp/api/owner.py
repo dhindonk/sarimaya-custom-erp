@@ -1729,6 +1729,7 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
         SELECT
             parent,
             doctype,
+            branch,
             item_code,
             COALESCE(NULLIF(item_name, ''), item_code) AS item_name,
             IFNULL(is_stock_item, 0) AS is_stock_item,
@@ -1737,6 +1738,7 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
             SELECT
                 pi.name AS parent,
                 'POS Invoice' AS doctype,
+                IFNULL(pi.pos_profile, '') AS branch,
                 pii.item_code,
                 COALESCE(NULLIF(i.item_name, ''), pii.item_name, pii.item_code) AS item_name,
                 IFNULL(i.is_stock_item, 0) AS is_stock_item,
@@ -1749,16 +1751,18 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
             SELECT
                 si.name AS parent,
                 'Sales Invoice' AS doctype,
+                COALESCE(NULLIF(si.pos_profile, ''), NULLIF(pp.name, ''), IFNULL(si.set_warehouse, '')) AS branch,
                 sii.item_code,
                 COALESCE(NULLIF(i.item_name, ''), sii.item_name, sii.item_code) AS item_name,
                 IFNULL(i.is_stock_item, 0) AS is_stock_item,
                 sii.qty
             FROM `tabSales Invoice Item` sii
             INNER JOIN `tabSales Invoice` si ON si.name = sii.parent
+            LEFT JOIN `tabPOS Profile` pp ON pp.warehouse = si.set_warehouse
             LEFT JOIN `tabItem` i ON i.name = sii.item_code
             WHERE si.posting_date BETWEEN %s AND %s AND si.docstatus = 1 AND IFNULL(si.is_consolidated, 0) = 0{si_cl}
         ) combined
-        GROUP BY parent, doctype, item_code, item_name, is_stock_item
+        GROUP BY parent, doctype, branch, item_code, item_name, is_stock_item
     """, [start_date, end_date] + pi_p + [start_date, end_date] + si_p, as_dict=True)
 
     # Fetch packed items grouped ONCE per (parent, parent_item, item_code) to avoid duplicate inflation
@@ -1798,15 +1802,19 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
                 "qty_used": 0.0,
                 "stock_in": 0.0,
                 "stock_out": 0.0,
+                "branch_used": {},
+                "branch_sle_out": {},
                 "menus": {},
             },
         )
         entry["raw_codes"].add(raw_code)
         return entry
 
-    def _add_material(raw_code, used_qty, menu_name, menu_qty):
+    def _add_material(raw_code, used_qty, menu_name, menu_qty, branch=""):
         entry = _ensure_material(raw_code)
         entry["qty_used"] += flt(used_qty)
+        if branch:
+            entry["branch_used"][branch] = entry["branch_used"].get(branch, 0.0) + flt(used_qty)
         mkey = (menu_name or "").strip() or "Menu"
         m_entry = entry["menus"].setdefault(mkey, {"item_name": mkey, "menu_qty": 0.0, "material_qty": 0.0})
         m_entry["menu_qty"] += flt(menu_qty)
@@ -1815,6 +1823,7 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
     for row in inv_items:
         parent = row["parent"]
         code = row["item_code"]
+        branch = row.get("branch") or ""
         menu_name = row["item_name"] or code
         sold_qty = flt(row["qty"])
         if sold_qty <= 0:
@@ -1824,14 +1833,19 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
         packed_comps = packed_map.get((parent, code))
         if packed_comps:
             for comp in packed_comps:
-                _add_material(comp["item_code"], comp["qty"], menu_name, sold_qty)
+                _add_material(comp["item_code"], comp["qty"], menu_name, sold_qty, branch)
         elif code in bundle_map:
             for comp in bundle_map[code]:
-                _add_material(comp["item_code"], sold_qty * flt(comp["qty"]), menu_name, sold_qty)
+                _add_material(comp["item_code"], sold_qty * flt(comp["qty"]), menu_name, sold_qty, branch)
         elif int(row.get("is_stock_item") or 0) == 1:
-            _add_material(code, sold_qty, menu_name, sold_qty)
+            _add_material(code, sold_qty, menu_name, sold_qty, branch)
 
     # Stock Ledger Entry movements (Stok Masuk / Stok Keluar from Stock Entries, etc.)
+    wh_to_branch = {}
+    for bp in frappe.get_all("POS Profile", filters={"disabled": 0}, fields=["name", "warehouse"]):
+        if bp.get("warehouse"):
+            wh_to_branch[bp["warehouse"]] = bp["name"]
+
     sle_where = "sle.is_cancelled = 0 AND sle.posting_date BETWEEN %s AND %s"
     sle_params = [start_date, end_date]
     if warehouse:
@@ -1841,11 +1855,12 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
         f"""
         SELECT
             sle.item_code,
+            sle.warehouse,
             IFNULL(SUM(CASE WHEN sle.actual_qty > 0 THEN sle.actual_qty ELSE 0 END), 0) AS stock_in,
             IFNULL(SUM(CASE WHEN sle.actual_qty < 0 THEN ABS(sle.actual_qty) ELSE 0 END), 0) AS stock_out
         FROM `tabStock Ledger Entry` sle
         WHERE {sle_where}
-        GROUP BY sle.item_code
+        GROUP BY sle.item_code, sle.warehouse
         """,
         sle_params,
         as_dict=True,
@@ -1858,6 +1873,9 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
         entry = _ensure_material(sr["item_code"])
         entry["stock_in"] += s_in
         entry["stock_out"] += s_out
+        b_name = wh_to_branch.get(sr.get("warehouse"))
+        if b_name and s_out > 0:
+            entry["branch_sle_out"][b_name] = entry["branch_sle_out"].get(b_name, 0.0) + s_out
 
     if not materials:
         return {
@@ -1953,8 +1971,10 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
             current_stock = sum(stock_map.get(rc, 0.0) for rc in data["raw_codes"] if rc != norm_code)
 
         branch_stocks = {}
+        branch_out = {}
         if branches_meta:
             for bm in branches_meta:
+                bp_name = bm["pos_profile"]
                 wh = bm["warehouse"]
                 b_qty = wh_stock_map.get(norm_code, {}).get(wh, 0.0)
                 if b_qty == 0.0 and len(data["raw_codes"]) > 1:
@@ -1963,12 +1983,18 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
                         for rc in data["raw_codes"]
                         if rc != norm_code
                     )
-                branch_stocks[bm["pos_profile"]] = flt(b_qty)
+                branch_stocks[bp_name] = flt(b_qty)
+                b_sle = flt(data["branch_sle_out"].get(bp_name, 0.0))
+                b_used = flt(data["branch_used"].get(bp_name, 0.0))
+                branch_out[bp_name] = b_sle if b_sle > 0 else b_used
 
         qty_used = flt(data["qty_used"])
         stock_in = flt(data["stock_in"])
         sle_out = flt(data["stock_out"])
-        stock_out = sle_out if sle_out > 0 else qty_used
+        if branches_meta:
+            stock_out = sum(branch_out.values())
+        else:
+            stock_out = sle_out if sle_out > 0 else qty_used
         total_cost = flt(qty_used * buying_price)
         total_qty_used += qty_used
         total_stock_in += stock_in
@@ -1990,6 +2016,7 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
                 "total_cost": total_cost,
                 "current_stock": flt(current_stock),
                 "branch_stocks": branch_stocks,
+                "branch_out": branch_out,
                 "menu_count": len(menu_breakdown),
                 "menu_breakdown": menu_breakdown,
             }
