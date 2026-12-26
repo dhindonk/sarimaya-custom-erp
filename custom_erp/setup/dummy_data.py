@@ -43,7 +43,7 @@ def _ensure_customer():
 def _ensure_items():
     raw_items = frappe.get_all(
         "Item",
-        filters={"disabled": 0, "is_sales_item": 1, "has_variants": 0},
+        filters={"disabled": 0, "is_sales_item": 1, "has_variants": 0, "item_group": ["not in", ["Bahan Baku"]]},
         fields=["name", "item_name", "standard_rate"],
         limit_page_length=60,
     )
@@ -692,3 +692,186 @@ def cleanup():
 
     frappe.db.commit()
     return {"status": "cleaned", "deleted": deleted}
+
+
+def seed_branch_range(
+    branch_name="POS - Ciwaringin",
+    from_date="2026-12-01",
+    to_date="2026-12-26",
+    max_daily_total=6_000_000,
+    reset=False,
+):
+    """Seed POS Invoices, Sales Orders, and Sales Invoices for one branch across a date range."""
+    if reset:
+        cleanup()
+
+    company = _resolve_company()
+    if not company:
+        frappe.throw("No Company found.")
+
+    branches = [b for b in _get_branches(company) if b["name"] == branch_name]
+    if not branches:
+        frappe.throw(f"POS Profile {branch_name} not found.")
+    branch = branches[0]
+
+    start_dt = datetime.date.fromisoformat(str(from_date)[:10])
+    end_dt = datetime.date.fromisoformat(str(to_date)[:10])
+    if start_dt > end_dt:
+        frappe.throw("from_date must be <= to_date.")
+
+    existing = frappe.db.exists(
+        "POS Invoice",
+        {
+            "pos_profile": branch["name"],
+            "posting_date": ["between", [start_dt.isoformat(), end_dt.isoformat()]],
+            "custom_order_note": ["like", f"%{DUMMY_TAG}%"],
+        },
+    )
+    if existing:
+        return {"status": "skipped", "reason": f"Dummy data for {branch['name']} in {start_dt}..{end_dt} already exists."}
+
+    customer = _ensure_customer()
+    buckets = _bucket_items_by_channel(_ensure_items())
+    _ensure_pos_opening_entry(company, branch)
+
+    pos_doctype = (
+        "Sales Invoice"
+        if (frappe.db.get_single_value("POS Settings", "invoice_type") or "") == "Sales Invoice"
+        else "POS Invoice"
+    )
+    allowed_sources = [
+        o.strip()
+        for o in (frappe.get_meta(pos_doctype).get_field("custom_order_source").options or "").splitlines()
+        if o.strip()
+    ]
+    existing_mops = set(frappe.get_all("Mode of Payment", pluck="name"))
+    rng = random.Random(202612)
+
+    dates = []
+    cur = start_dt
+    while cur <= end_dt:
+        dates.append(cur)
+        cur += datetime.timedelta(days=1)
+
+    max_cap = float(max_daily_total or 6_000_000)
+    pos_submitted, pos_draft, sales_orders, sales_invoices = 0, 0, 0, 0
+    idx = 0
+
+    for d_idx, dt in enumerate(dates):
+        is_high = dt.weekday() in (4, 5, 6) or dt.day >= 25 or dt.day <= 5
+        daily_target = rng.uniform(max_cap * 0.70, max_cap * 0.92) if is_high else rng.uniform(max_cap * 0.50, max_cap * 0.74)
+
+        raw_w = {
+            "GrabFood": rng.uniform(0.28, 0.44),
+            "ShopeeFood": rng.uniform(0.20, 0.34),
+            "GoFood": rng.uniform(0.16, 0.30),
+            "Takeaway": rng.uniform(0.06, 0.14),
+            "Dine In": rng.uniform(0.04, 0.10),
+        }
+        w_sum = sum(raw_w.values())
+        weights = {k: v / w_sum for k, v in raw_w.items()}
+
+        total_day_inv = rng.randint(18, 26)
+        day_plan = []
+        allocated = 0
+        for ch in ("GrabFood", "ShopeeFood", "GoFood", "Takeaway"):
+            cnt = max(1, round(total_day_inv * weights[ch]))
+            allocated += cnt
+            day_plan.append((ch, weights[ch], cnt))
+        day_plan.append(("Dine In", weights["Dine In"], max(1, total_day_inv - allocated)))
+
+        day_running_total = 0.0
+        for ch, share, count in day_plan:
+            per_inv_target = (daily_target * share) / count
+            for _ in range(count):
+                if day_running_total >= max_cap * 0.95:
+                    break
+                inv_items = _build_invoice_items(rng, buckets[ch], per_inv_target)
+                est_total = sum(float(x["qty"]) * float(x["rate"]) for x in inv_items)
+                if day_running_total + est_total > max_cap:
+                    continue
+                discount = 2000.0 if (idx % 6 == 0 and est_total > 30000) else 0.0
+                doc = _make_pos_invoice(
+                    company, customer, branch, inv_items, dt, _pick_peak_time(rng), ch, idx,
+                    submit=True, pos_doctype=pos_doctype, allowed_sources=allowed_sources, discount=discount,
+                    mode_of_payment=_pick_mode_of_payment(ch, branch["mode_of_payment"], existing_mops, rng),
+                )
+                day_running_total += float(doc.grand_total or 0)
+                pos_submitted += 1
+                idx += 1
+                if pos_submitted % 50 == 0:
+                    frappe.db.commit()
+
+    # 1 Draft POS Invoice on end_dt
+    draft_item = buckets["Dine In"][0]
+    _make_pos_invoice(
+        company, customer, branch,
+        [{"item_code": draft_item["name"], "qty": 2, "rate": float(draft_item.get("rate") or 25000)}],
+        end_dt, "14:15:00", "Dine In", idx,
+        submit=False, pos_doctype=pos_doctype, allowed_sources=allowed_sources,
+    )
+    pos_draft += 1
+    idx += 1
+
+    # Sales Orders (10 pre-orders across the range + 2 upcoming)
+    menu_pool = buckets["Takeaway"] or buckets["Dine In"]
+    recipients = (
+        "Ibu Rina Wulandari", "Pak Hendra Wijaya", "PT Maju Bersama", "Ibu Sari Dewi",
+        "Kantor Kelurahan Ciwaringin", "Pak Agus Pratama", "Ibu Maya Putri", "CV Berkah Mandiri",
+        "Pak Dedi Kurniawan", "Ibu Nita Anggraini", "Klinik Sehat Sentosa", "Pak Bambang S.",
+    )
+    for i in range(12):
+        tx_dt = dates[min(len(dates) - 1, (i * 2) % len(dates))]
+        deliv_dt = tx_dt + datetime.timedelta(days=1) if i < 10 else end_dt + datetime.timedelta(days=(i - 9))
+        chosen = rng.sample(menu_pool, rng.randint(1, min(3, len(menu_pool))))
+        so_items = [
+            {
+                "item_code": it["name"],
+                "delivery_date": deliv_dt.isoformat(),
+                "warehouse": branch["warehouse"],
+                "qty": rng.randint(2, 6),
+                "rate": float(it.get("rate") or 28000) or 28000.0,
+                "custom_item_note": "Kemasan box rapi" if j == 0 else "",
+            }
+            for j, it in enumerate(chosen)
+        ]
+        so = frappe.get_doc({
+            "doctype": "Sales Order",
+            "company": company,
+            "customer": customer,
+            "transaction_date": tx_dt.isoformat(),
+            "delivery_date": deliv_dt.isoformat(),
+            "set_warehouse": branch["warehouse"],
+            "ignore_pricing_rule": 1,
+            "custom_order_source": "Takeaway",
+            "custom_delivery_method": "Dikirim" if i % 3 != 0 else "Diambil",
+            "custom_recipient_name": recipients[i % len(recipients)],
+            "custom_recipient_phone": f"+62-812{10000000 + i * 12345}",
+            "custom_delivery_address": f"Jl. Ciwaringin No. {10 + i}, Bogor",
+            "custom_delivery_time": "12:00:00",
+            "custom_order_note": f"{DUMMY_TAG} Pre-Order #{i + 1} @ {branch['name']}",
+            "items": so_items,
+        })
+        so.insert(ignore_permissions=True)
+        so.submit()
+        sales_orders += 1
+
+    # Sales Invoices (8 delivery invoices across the range: 6 Paid + 2 Unpaid)
+    for i in range(8):
+        si_dt = dates[min(len(dates) - 1, (i * 3 + 1) % len(dates))]
+        it = menu_pool[i % len(menu_pool)]
+        _make_sales_invoice(company, customer, branch, it, si_dt, "12:30:00", idx + i, paid=(i < 6))
+        sales_invoices += 1
+
+    frappe.db.commit()
+    return {
+        "status": "created",
+        "branch": branch["name"],
+        "warehouse": branch["warehouse"],
+        "date_range": f"{start_dt.isoformat()}..{end_dt.isoformat()}",
+        "days": len(dates),
+        "pos_submitted": pos_submitted,
+        "pos_draft": pos_draft,
+        "sales_orders": sales_orders,
+        "sales_invoices": sales_invoices,
+    }
