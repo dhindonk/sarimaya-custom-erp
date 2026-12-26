@@ -2783,6 +2783,16 @@
         return;
       }
 
+      const branches = Array.isArray(data.branches) ? data.branches : [];
+      const showBranches = branches.length > 0;
+      const totIn = filtered.reduce((acc, m) => acc + Number(m.stock_in ?? 0), 0);
+      const totOut = filtered.reduce((acc, m) => acc + Number(m.stock_out ?? m.qty_used ?? 0), 0);
+      const totStock = filtered.reduce((acc, m) => acc + Number(m.current_stock ?? 0), 0);
+      const branchTotals = {};
+      branches.forEach((b) => {
+        branchTotals[b.pos_profile] = filtered.reduce((acc, m) => acc + Number((m.branch_stocks && m.branch_stocks[b.pos_profile]) ?? 0), 0);
+      });
+
       wrap.innerHTML = `
         <table>
           <thead>
@@ -2791,7 +2801,8 @@
               <th>Satuan</th>
               <th class="num">Stok Masuk</th>
               <th class="num">Stok Keluar</th>
-              <th class="num">Sisa Stok</th>
+              ${showBranches ? branches.map((b) => `<th class="num">${esc(b.label || b.pos_profile)}</th>`).join("") : ""}
+              <th class="num">${showBranches ? "Total" : "Sisa Stok"}</th>
               <th class="chev-col"></th>
             </tr>
           </thead>
@@ -2802,16 +2813,30 @@
                 <td>${esc(m.uom || "-")}</td>
                 <td class="num">${fmtNum(m.stock_in ?? 0)}</td>
                 <td class="num">${fmtNum(m.stock_out ?? m.qty_used ?? 0)}</td>
+                ${showBranches ? branches.map((b) => `<td class="num">${fmtNum((m.branch_stocks && m.branch_stocks[b.pos_profile]) ?? 0)}</td>`).join("") : ""}
                 <td class="num"><strong>${fmtNum(m.current_stock ?? 0)}</strong></td>
                 <td class="chev-col">${svgIcon("chevron-right", 14, "row-chevron")}</td>
               </tr>`).join("")}
           </tbody>
+          <tfoot>
+            <tr class="total-row">
+              <td colspan="2"><strong>Total</strong></td>
+              <td class="num"><strong>${fmtNum(totIn)}</strong></td>
+              <td class="num"><strong>${fmtNum(totOut)}</strong></td>
+              ${showBranches ? branches.map((b) => `<td class="num"><strong>${fmtNum(branchTotals[b.pos_profile] || 0)}</strong></td>`).join("") : ""}
+              <td class="num"><strong>${fmtNum(totStock)}</strong></td>
+              <td></td>
+            </tr>
+          </tfoot>
         </table>`;
 
       wrap.querySelectorAll("tr.clickable").forEach((tr) => {
         const found = filtered.find((x) => x.item_code === tr.dataset.rmCode);
         if (found) tr.addEventListener("click", () => {
           const menus = found.menu_breakdown || [];
+          const branchMetaHtml = showBranches
+            ? branches.map((b) => `<div class="meta-item"><div class="lbl">${esc(b.label || b.pos_profile)}</div><div class="val num">${fmtNum((found.branch_stocks && found.branch_stocks[b.pos_profile]) ?? 0)} ${esc(found.uom || "")}</div></div>`).join("")
+            : "";
           openModal(
             found.item_name || found.item_code,
             `Kode: ${found.item_code} · ${menus.length} menu`,
@@ -2819,7 +2844,8 @@
               <div class="meta-grid">
                 <div class="meta-item"><div class="lbl">Stok Masuk</div><div class="val num">${fmtNum(found.stock_in ?? 0)} ${esc(found.uom || "")}</div></div>
                 <div class="meta-item"><div class="lbl">Stok Keluar</div><div class="val num">${fmtNum(found.stock_out ?? found.qty_used ?? 0)} ${esc(found.uom || "")}</div></div>
-                <div class="meta-item"><div class="lbl">Sisa Stok</div><div class="val num">${fmtNum(found.current_stock ?? 0)} ${esc(found.uom || "")}</div></div>
+                ${branchMetaHtml}
+                <div class="meta-item"><div class="lbl">${showBranches ? "Total Sisa Stok" : "Sisa Stok"}</div><div class="val num">${fmtNum(found.current_stock ?? 0)} ${esc(found.uom || "")}</div></div>
               </div>
               <div class="table-wrap">
                 ${menus.length ? `

@@ -1877,8 +1877,24 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
     for m in materials.values():
         all_mat_codes.update(m["raw_codes"])
 
+    branches_meta = []
+    if not warehouse:
+        active_profiles = frappe.get_all(
+            "POS Profile", filters={"disabled": 0}, fields=["name", "warehouse"], order_by="name asc"
+        )
+        branches_meta = [
+            {
+                "pos_profile": bp["name"],
+                "label": bp["name"].replace("POS - ", "").strip() or bp["name"],
+                "warehouse": bp["warehouse"],
+            }
+            for bp in active_profiles
+            if bp.get("warehouse")
+        ]
+
     meta_map = {}
     stock_map = {}
+    wh_stock_map = {}
     if all_mat_codes:
         codes_tuple = tuple(all_mat_codes)
         for it in frappe.db.sql(
@@ -1899,19 +1915,24 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
                 (warehouse, codes_tuple),
                 as_dict=True,
             )
+            stock_map = {b["item_code"]: flt(b["qty"]) for b in bin_rows}
         else:
             bin_rows = frappe.db.sql(
                 """
-                SELECT b.item_code, SUM(b.actual_qty) AS qty
+                SELECT b.item_code, b.warehouse, SUM(b.actual_qty) AS qty
                 FROM `tabBin` b
                 INNER JOIN `tabWarehouse` w ON w.name = b.warehouse AND w.is_group = 0
                 WHERE b.item_code IN %s
-                GROUP BY b.item_code
+                GROUP BY b.item_code, b.warehouse
                 """,
                 (codes_tuple,),
                 as_dict=True,
             )
-        stock_map = {b["item_code"]: flt(b["qty"]) for b in bin_rows}
+            for b in bin_rows:
+                ic = b["item_code"]
+                q = flt(b["qty"])
+                stock_map[ic] = stock_map.get(ic, 0.0) + q
+                wh_stock_map.setdefault(ic, {})[b["warehouse"]] = wh_stock_map.get(ic, {}).get(b["warehouse"], 0.0) + q
 
     cost_map = _get_item_buying_cost_map(all_mat_codes)
 
@@ -1930,6 +1951,19 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
         current_stock = stock_map.get(norm_code, 0.0)
         if current_stock == 0.0 and len(data["raw_codes"]) > 1:
             current_stock = sum(stock_map.get(rc, 0.0) for rc in data["raw_codes"] if rc != norm_code)
+
+        branch_stocks = {}
+        if branches_meta:
+            for bm in branches_meta:
+                wh = bm["warehouse"]
+                b_qty = wh_stock_map.get(norm_code, {}).get(wh, 0.0)
+                if b_qty == 0.0 and len(data["raw_codes"]) > 1:
+                    b_qty = sum(
+                        wh_stock_map.get(rc, {}).get(wh, 0.0)
+                        for rc in data["raw_codes"]
+                        if rc != norm_code
+                    )
+                branch_stocks[bm["pos_profile"]] = flt(b_qty)
 
         qty_used = flt(data["qty_used"])
         stock_in = flt(data["stock_in"])
@@ -1955,6 +1989,7 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
                 "buying_price": flt(buying_price),
                 "total_cost": total_cost,
                 "current_stock": flt(current_stock),
+                "branch_stocks": branch_stocks,
                 "menu_count": len(menu_breakdown),
                 "menu_breakdown": menu_breakdown,
             }
@@ -1963,6 +1998,7 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
     rows.sort(key=lambda x: (x["stock_out"], x["stock_in"]), reverse=True)
     return {
         "date_range": {"start_date": start_date, "end_date": end_date},
+        "branches": branches_meta,
         "summary": {
             "total_materials": len(rows),
             "total_qty_used": total_qty_used,
