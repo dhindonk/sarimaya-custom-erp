@@ -180,10 +180,59 @@ def sync_shipping_fee_charge(doc, method=None):
         )
 
 
+def validate_pos_profile_item_groups(doc):
+    """Reject POS Invoice items whose Item Group is outside POS Profile > Item Groups."""
+    if doc.get("is_return") or doc.docstatus == 2 or not doc.get("pos_profile"):
+        return
+
+    configured_groups = frappe.get_all(
+        "POS Item Group", filters={"parent": doc.pos_profile}, pluck="item_group"
+    )
+    if not configured_groups:
+        return
+
+    from frappe.utils.nestedset import get_descendants_of
+
+    allowed_groups = set(configured_groups)
+    for ig in configured_groups:
+        allowed_groups.update(get_descendants_of("Item Group", ig) or [])
+
+    item_codes = list({d.item_code for d in (doc.get("items") or []) if d.get("item_code")})
+    if not item_codes:
+        return
+
+    item_rows = frappe.get_all(
+        "Item",
+        filters={"name": ["in", item_codes]},
+        fields=["name", "item_name", "item_group", "is_sales_item"],
+    )
+    item_meta = {r["name"]: r for r in item_rows}
+
+    invalid = []
+    for d in doc.get("items") or []:
+        meta = item_meta.get(d.get("item_code"))
+        if not meta:
+            continue
+        if not meta.get("is_sales_item") or meta.get("item_group") not in allowed_groups:
+            invalid.append(
+                f"{meta['name']} ({meta.get('item_name') or meta['name']} - {meta.get('item_group')})"
+            )
+
+    if invalid:
+        frappe.throw(
+            frappe._(
+                "Item berikut tidak terdaftar pada POS Profile '{0}': {1}"
+            ).format(doc.pos_profile, ", ".join(invalid)),
+            frappe.ValidationError,
+        )
+
+
 def enforce_channel_price_list(doc, method=None):
     """Ensure POSInvoice.set_missing_values() did not reset selling_price_list back to Standard Selling."""
     if doc.get("is_return") or doc.docstatus == 2:
         return
+
+    validate_pos_profile_item_groups(doc)
 
     canonical_source, target_pl = _normalize_order_source(doc.get("custom_order_source"))
     if canonical_source:

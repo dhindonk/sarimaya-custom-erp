@@ -991,7 +991,7 @@
             <div class="table-wrap" id="branchComparisonWrap"></div>
           </div>
 
-          <div class="card">
+          <div class="card" id="trendCard">
             <div class="card-head">
               <h2>Tren Penjualan per Channel</h2>
               <div class="seg" id="trendMetricToggle">
@@ -1993,13 +1993,16 @@
     }
 
     function renderTrendChart(rows) {
+      const card = $("trendCard");
       const wrap = $("trendChartWrap");
       const legend = $("trendLegend");
-      if (!rows.length) {
-        wrap.innerHTML = `<div class="empty">Belum ada data tren penjualan.</div>`;
+      if (rows.length <= 1) {
+        if (card) card.style.display = "none";
+        wrap.innerHTML = "";
         legend.innerHTML = "";
         return;
       }
+      if (card) card.style.display = "";
       const isRev = state.ringkasan.trendMetric === "revenue";
       const field = isRev ? "sales" : "count";
       let rawMax = 0;
