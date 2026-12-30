@@ -2250,8 +2250,13 @@
       }
 
       async function pollTrackedOrders() {
+        activeOrdersPanel.classList.remove("hidden");
         if (!trackedOrders.length) {
-          activeOrdersPanel.classList.add("hidden");
+          if (activeOrdersPoll) {
+            clearInterval(activeOrdersPoll);
+            activeOrdersPoll = null;
+          }
+          renderActiveOrders();
           return;
         }
         let hasPending = false;
@@ -2279,9 +2284,14 @@
       }
 
       function renderActiveOrders() {
+        activeOrdersPanel.classList.remove("hidden");
         const valid = trackedOrders.filter((o) => o.data);
         activeOrdersCount.textContent = valid.length ? `${valid.length} order` : "";
         if (!valid.length) {
+          if (trackedOrders.length) {
+            activeOrdersList.innerHTML = `<div class="empty-msg" style="padding:20px 0;">Memuat status pesanan...</div>`;
+            return;
+          }
           activeOrdersList.innerHTML = `<div class="empty-msg" style="padding:20px 0;">
             Belum ada pesanan aktif hari ini.
             <div><button type="button" class="btn-link" id="btn-orders-empty-menu">Pilih menu</button></div>
