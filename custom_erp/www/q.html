@@ -142,28 +142,43 @@
       flex-shrink: 0;
     }
     .hdr-share-btn {
-      min-height: 38px;
-      padding: 0 12px;
-      border-radius: var(--r-pill);
+      width: 38px;
+      height: 38px;
+      padding: 0;
+      border-radius: 50%;
       border: 1px solid var(--line);
-      background: transparent;
+      background: var(--surface);
       color: var(--ink);
-      font-size: var(--fs-sm);
-      font-weight: 600;
       cursor: pointer;
-      white-space: nowrap;
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
     }
     .hdr-share-btn:hover {
-      background: var(--surface);
       border-color: var(--muted);
     }
     .hdr-share-btn:disabled {
-      opacity: 0.6;
       cursor: progress;
+    }
+    .hdr-share-btn .btn-spinner {
+      display: none;
+      width: 16px;
+      height: 16px;
+      border: 2px solid var(--line);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: sarimaya-spin 0.7s linear infinite;
+    }
+    .hdr-share-btn.is-loading .share-icon {
+      display: none;
+    }
+    .hdr-share-btn.is-loading .btn-spinner {
+      display: block;
+    }
+    @keyframes sarimaya-spin {
+      to { transform: rotate(360deg); }
     }
     .confirm-msg {
       margin: 0 0 18px;
@@ -664,6 +679,7 @@
       box-shadow: inset 0 0 0 1.5px var(--accent);
     }
     .dish-note-wrap { margin-top: 10px; }
+    .dish-note-wrap:empty { display: none; }
     .note-input {
       width: 100%;
       height: 40px;
@@ -899,6 +915,7 @@
       border-bottom: 1px solid var(--line);
     }
     .cart-item:first-child { padding-top: 0; }
+    .cart-item.is-last,
     .cart-item:last-child { border-bottom: 0; padding-bottom: 0; }
     .cart-item-top {
       display: flex;
@@ -1470,9 +1487,9 @@
           <p class="hdr-branch"><span class="hdr-loc-text" id="hdr-loc"></span> - Cabang {{ branch_label }}</p>
         </div>
         <div class="hdr-actions">
-          <button type="button" class="hdr-share-btn" id="hdr-share-btn">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51l6.83 3.98M15.41 6.51l-6.82 3.98"/></svg>
-            <span>Share Menu</span>
+          <button type="button" class="hdr-share-btn" id="hdr-share-btn" aria-label="Bagikan PDF menu" title="Bagikan PDF menu">
+            <svg class="share-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51l6.83 3.98M15.41 6.51l-6.82 3.98"/></svg>
+            <span class="btn-spinner" aria-hidden="true"></span>
           </button>
           <button type="button" class="hdr-orders-btn hidden" id="hdr-orders-btn">
             <span>Pesanan</span>
@@ -3050,7 +3067,7 @@
           cartItemsList.innerHTML =
             entries
               .map(
-                (e) => `<div class="cart-item">
+                (e, idx) => `<div class="cart-item${idx === entries.length - 1 ? " is-last" : ""}">
                   <div class="cart-item-top">
                     <div>
                       <div class="cart-item-name">${esc(e.product.item_name)}</div>
@@ -3453,10 +3470,9 @@
 
       async function shareMenuPdf() {
         if (!hdrShareBtn || hdrShareBtn.disabled) return;
-        const labelEl = hdrShareBtn.querySelector("span");
-        const prevText = labelEl ? labelEl.textContent : "Share Menu";
         hdrShareBtn.disabled = true;
-        if (labelEl) labelEl.textContent = "Menyiapkan...";
+        hdrShareBtn.classList.add("is-loading");
+        hdrShareBtn.setAttribute("aria-busy", "true");
         try {
           const url = `/api/method/custom_download_qr_menu_pdf?qr_token=${encodeURIComponent(QR_TOKEN)}`;
           const res = await fetch(url, { credentials: "same-origin" });
@@ -3489,7 +3505,8 @@
           showToast((err && err.message) || "Gagal membagikan PDF menu.", true);
         } finally {
           hdrShareBtn.disabled = false;
-          if (labelEl) labelEl.textContent = prevText;
+          hdrShareBtn.classList.remove("is-loading");
+          hdrShareBtn.removeAttribute("aria-busy");
         }
       }
 

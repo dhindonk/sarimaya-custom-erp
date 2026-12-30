@@ -1711,6 +1711,33 @@ def _format_rupiah_plain(val) -> str:
     return "Rp " + f"{n:,}".replace(",", ".")
 
 
+def _resolve_menu_image_uri(image_url: str) -> str:
+    raw = (image_url or "").strip()
+    if not raw:
+        return ""
+    if raw.startswith(("http://", "https://", "data:", "file://")):
+        return raw
+    if raw.startswith("/assets/"):
+        rel = raw[len("/assets/"):]
+        parts = rel.split("/", 1)
+        if len(parts) == 2:
+            app_name, subpath = parts
+            try:
+                disk_path = frappe.get_app_path(app_name, "public", *subpath.split("/"))
+                if os.path.isfile(disk_path):
+                    return "file://" + disk_path.replace("\\", "/")
+            except Exception:
+                pass
+    if raw.startswith("/files/"):
+        try:
+            disk_path = frappe.get_site_path("public", "files", raw[len("/files/"):])
+            if os.path.isfile(disk_path):
+                return "file://" + disk_path.replace("\\", "/")
+        except Exception:
+            pass
+    return ""
+
+
 def _build_qr_menu_pdf_html(
     company: str,
     branch: str,
@@ -1736,13 +1763,24 @@ def _build_qr_menu_pdf_html(
 
     sections_html = []
     for cat in ordered_cats:
-        rows_html = "\n".join(
-            f'<div class="menu-row">'
-            f'<span class="item-name">{xml_escape(str(item.get("item_name") or ""))}</span>'
-            f'<span class="item-price">{xml_escape(_format_rupiah_plain(item.get("selling_price") or 0))}</span>'
-            f'</div>'
-            for item in grouped[cat]
-        )
+        row_parts = []
+        for item in grouped[cat]:
+            name = str(item.get("item_name") or "")
+            initial = (name.strip()[:1] or "S").upper()
+            img_uri = item.get("pdf_image_uri") or ""
+            thumb_html = (
+                f'<img class="thumb-img" src="{xml_escape(img_uri)}" alt="" />'
+                if img_uri
+                else f'<div class="thumb-fallback">{xml_escape(initial)}</div>'
+            )
+            row_parts.append(
+                f'<div class="menu-row">'
+                f'{thumb_html}'
+                f'<div class="item-name">{xml_escape(name)}</div>'
+                f'<div class="item-price">{xml_escape(_format_rupiah_plain(item.get("selling_price") or 0))}</div>'
+                f'</div>'
+            )
+        rows_html = "\n".join(row_parts)
         sections_html.append(
             f'<section class="cat-block">'
             f'<h2 class="cat-title">{xml_escape(cat)}</h2>'
@@ -1768,11 +1806,12 @@ def _build_qr_menu_pdf_html(
     --ink: #1C1F1D;
     --muted: #6C726E;
     --accent: #1B6B46;
+    --accent-soft: #EBF5EF;
     --line: #E6E9E6;
   }}
   @page {{
     size: A4 portrait;
-    margin: 14mm 14mm 16mm;
+    margin: 10mm 12mm 11mm;
   }}
   * {{ box-sizing: border-box; }}
   body {{
@@ -1780,76 +1819,101 @@ def _build_qr_menu_pdf_html(
     font-family: 'SarimayaSans', -apple-system, 'Segoe UI', Arial, sans-serif;
     background: var(--surface);
     color: var(--ink);
-    font-size: 9.5pt;
-    line-height: 1.4;
+    font-size: 9.2pt;
+    line-height: 1.3;
   }}
   .doc-header {{
     background: var(--bg);
-    border-radius: 12pt;
-    padding: 12pt 16pt;
-    margin-bottom: 14pt;
+    border-radius: 11pt;
+    padding: 9pt 14pt;
+    margin-bottom: 11pt;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12pt;
   }}
   .brand-company {{
-    font-size: 16pt;
+    font-size: 14.5pt;
     font-weight: 700;
     color: var(--ink);
     letter-spacing: -0.02em;
-    line-height: 1.2;
+    line-height: 1.18;
   }}
   .brand-branch {{
-    font-size: 10pt;
+    font-size: 9.5pt;
     font-weight: 600;
     color: var(--accent);
-    margin-top: 2pt;
+    margin-top: 1.5pt;
   }}
   .doc-subtitle {{
-    font-size: 11pt;
+    font-size: 9.5pt;
     font-weight: 700;
     color: var(--ink);
     background: var(--surface);
-    padding: 5pt 12pt;
+    padding: 4.5pt 11pt;
     border-radius: 999pt;
     white-space: nowrap;
   }}
   .cat-block {{
-    break-inside: avoid;
-    page-break-inside: avoid;
-    margin-bottom: 12pt;
+    margin-bottom: 10pt;
   }}
   .cat-title {{
-    margin: 0 0 6pt;
-    padding-bottom: 4pt;
+    margin: 0 0 4pt;
+    padding-bottom: 3pt;
     border-bottom: 1.5pt solid var(--accent);
-    font-size: 10.5pt;
+    font-size: 10pt;
     font-weight: 700;
     color: var(--accent);
     letter-spacing: -0.01em;
+    break-after: avoid;
+    page-break-after: avoid;
   }}
   .cat-list {{
     display: block;
   }}
   .menu-row {{
     display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12pt;
-    padding: 4.5pt 2pt;
+    align-items: center;
+    gap: 9pt;
+    padding: 3.5pt 2pt;
     border-bottom: 0.6pt solid var(--line);
+    break-inside: avoid;
+    page-break-inside: avoid;
   }}
   .menu-row:last-child {{
     border-bottom: 0;
   }}
-  .item-name {{
+  .thumb-img,
+  .thumb-fallback {{
+    width: 11mm;
+    height: 11mm;
+    border-radius: 4.5pt;
+    flex-shrink: 0;
+  }}
+  .thumb-img {{
+    object-fit: cover;
+    display: block;
+    background: var(--bg);
+  }}
+  .thumb-fallback {{
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 700;
     font-size: 9.5pt;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }}
+  .item-name {{
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 9.2pt;
     font-weight: 500;
     color: var(--ink);
   }}
   .item-price {{
-    font-size: 9.5pt;
+    flex: 0 0 auto;
+    font-size: 9.2pt;
     font-weight: 700;
     color: var(--ink);
     white-space: nowrap;
@@ -1861,22 +1925,22 @@ def _build_qr_menu_pdf_html(
     padding: 24pt 0;
   }}
   .doc-footer {{
-    margin-top: 16pt;
-    padding: 10pt 12pt;
+    margin-top: 10pt;
+    padding: 8pt 10pt;
     background: var(--bg);
     border-radius: 10pt;
     display: flex;
     align-items: center;
-    gap: 12pt;
+    gap: 10pt;
     break-inside: avoid;
     page-break-inside: avoid;
   }}
   .footer-qr {{
-    width: 20mm;
-    height: 20mm;
+    width: 16mm;
+    height: 16mm;
     background: var(--surface);
-    border-radius: 6pt;
-    padding: 1.5mm;
+    border-radius: 5pt;
+    padding: 1.2mm;
     flex-shrink: 0;
   }}
   .footer-qr svg {{
@@ -1925,6 +1989,12 @@ def custom_download_qr_menu_pdf(qr_token):
 
     channel, profile = _get_channel_and_profile(qr_token, require_active=True)
     menu = get_branch_qr_menu(profile.name, include_out_of_stock=False)
+    products = []
+    for p in menu.get("products") or []:
+        row = dict(p)
+        row["pdf_image_uri"] = _resolve_menu_image_uri(row.get("image_url") or "")
+        products.append(row)
+
     branch = _branch_label_from_pos_profile(profile.name)
     company = profile.company or _default_company() or "Imah Bancakan Sarimaya"
     order_url = get_public_order_url(channel.qr_token)
@@ -1934,7 +2004,7 @@ def custom_download_qr_menu_pdf(qr_token):
         company=company,
         branch=branch,
         categories=menu.get("categories") or [],
-        products=menu.get("products") or [],
+        products=products,
         order_url=order_url,
         qr_svg=qr_svg,
         font_dir=_resolve_inter_font_dir(),
