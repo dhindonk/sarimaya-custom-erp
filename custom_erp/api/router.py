@@ -11,6 +11,7 @@ LEGACY_METHOD_MAP = {
     "owner_preorder_detail": "custom_erp.api.owner.owner_preorder_detail",
     "owner_product_sales_report": "custom_erp.api.owner.owner_product_sales_report",
     "owner_raw_material_report": "custom_erp.api.owner.owner_raw_material_report",
+    "owner_set_stock_kirim": "custom_erp.api.owner.owner_set_stock_kirim",
     "branch_daily_stock_report": "custom_erp.api.owner.branch_daily_stock_report",
     "save_branch_daily_stock": "custom_erp.api.owner.save_branch_daily_stock",
     "export_data": "custom_erp.api.owner.export_data",

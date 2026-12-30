@@ -1858,7 +1858,7 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
         SELECT
             sle.item_code,
             sle.warehouse,
-            IFNULL(SUM(CASE WHEN sle.actual_qty > 0 THEN sle.actual_qty ELSE 0 END), 0) AS stock_in,
+            IFNULL(SUM(CASE WHEN sle.voucher_type = 'Stock Entry' OR sle.actual_qty > 0 THEN sle.actual_qty ELSE 0 END), 0) AS stock_in,
             IFNULL(SUM(CASE WHEN sle.actual_qty < 0 THEN ABS(sle.actual_qty) ELSE 0 END), 0) AS stock_out
         FROM `tabStock Ledger Entry` sle
         WHERE {sle_where}
@@ -1902,6 +1902,22 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
             continue
         entry = _ensure_material(op["item_code"])
         entry["opening_stock"] += op_qty
+
+    # Stok Sebelumnya = Real Stok kemarin (hitungan kasir); kalau belum diisi, angka sistem
+    from_real = set()
+    if pos_profile:
+        yesterday = _parse_date(start_date) - datetime.timedelta(days=1)
+        prev_real = {}
+        for br in frappe.get_all(
+            "Branch Daily Stock",
+            filters={"posting_date": yesterday.isoformat(), "pos_profile": pos_profile, "has_real_stock": 1},
+            fields=["item_code", "real_stock"],
+        ):
+            code = _norm_code(br["item_code"])
+            prev_real[code] = prev_real.get(code, 0.0) + flt(br["real_stock"])
+        for code, qty in prev_real.items():
+            _ensure_material(code, normalize=False)["opening_stock"] = qty
+            from_real.add(code)
 
     # Manual daily stock opname entries (Real Stok, Stok Rusak, Stok Terbuang, Catatan)
     bds_where = "posting_date = %s"
@@ -2110,6 +2126,7 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
                 "item_name": meta.get("item_name") or norm_code,
                 "uom": meta.get("stock_uom") or "Nos",
                 "opening_stock": opening_stock,
+                "opening_from_real": norm_code in from_real,
                 "qty_used": qty_used,
                 "stock_in": stock_in,
                 "stock_out": stock_out,
@@ -2156,9 +2173,162 @@ def owner_raw_material_report():
     require_owner_access()
     p = _get_filter_params()
     pos_profile, warehouse = _resolve_branch(p["branch_filter"])
-    return _query_raw_material_report_data(
+    data = _query_raw_material_report_data(
         p["start_date"], p["end_date"], pos_profile, warehouse, p["order_source_filter"]
     )
+    return _build_stock_sheet(data, str(p["start_date"]), str(p["end_date"]), warehouse)
+
+
+def _norm_code(code):
+    from custom_erp.api.pos import BRANCH_PREFIX_RE
+
+    return BRANCH_PREFIX_RE.sub("", code) or code
+
+
+def _kirim_map(warehouse, date, codes):
+    """Net qty dari Stock Entry per item di satu gudang pada satu tanggal."""
+    if not codes:
+        return {}
+    # FOR UPDATE: baca data terbaru, supaya dua simpan beruntun tidak tercatat dobel
+    rows = frappe.db.sql(
+        """
+        SELECT item_code, actual_qty FROM `tabStock Ledger Entry`
+        WHERE is_cancelled = 0 AND voucher_type = 'Stock Entry'
+          AND warehouse = %s AND posting_date = %s AND item_code IN %s
+        FOR UPDATE
+        """,
+        (warehouse, date, tuple(codes)),
+        as_dict=True,
+    )
+    out = {}
+    for r in rows:
+        out[r["item_code"]] = out.get(r["item_code"], 0.0) + flt(r["actual_qty"])
+    return out
+
+
+def _preorder_qty(date_from, date_to, warehouse):
+    """Pre-order per bahan (menu bundle dipecah) menurut tanggal kirim. Return {kode: [qty, qty_pepes]}."""
+    wh_clause = " AND so.set_warehouse = %s" if warehouse else ""
+    params = [date_from, date_to] + ([warehouse] if warehouse else [])
+    items = frappe.db.sql(
+        f"""
+        SELECT soi.item_code, soi.item_name, SUM(soi.qty) AS qty
+        FROM `tabSales Order Item` soi
+        INNER JOIN `tabSales Order` so ON so.name = soi.parent
+        WHERE so.docstatus IN (0, 1) AND so.status NOT IN ('Cancelled', 'Closed')
+          AND so.delivery_date BETWEEN %s AND %s{wh_clause}
+        GROUP BY soi.item_code, soi.item_name
+        """,
+        params,
+        as_dict=True,
+    )
+    bundle_map = _load_bundle_map()
+    out = {}
+    for it in items:
+        # ponytail: Pepes Ikan dikenali dari nama; pakai field di Item kalau nanti ada menu H-2 lain
+        is_pepes = "pepes ikan" in (it["item_name"] or "").lower()
+        for comp in bundle_map.get(it["item_code"]) or [{"item_code": it["item_code"], "qty": 1}]:
+            entry = out.setdefault(_norm_code(comp["item_code"]), [0.0, 0.0])
+            qty = flt(it["qty"]) * flt(comp["qty"])
+            entry[0] += qty
+            if is_pepes:
+                entry[1] += qty
+    return out
+
+
+def _build_stock_sheet(data, start_date, end_date, warehouse):
+    """Lengkapi laporan jadi lembar isian: semua bahan baku tampil, Stok Kirim, dan Pre-Order."""
+    group_filter = "item_group = 'Bahan Baku'"
+    args = []
+    if not frappe.db.exists("Item", {"disabled": 0, "is_stock_item": 1, "item_group": "Bahan Baku"}):
+        group_filter = "item_group LIKE %s"
+        parts = (warehouse or "").split(" - ")
+        args = [f"{parts[1]} - Bahan Baku" if len(parts) > 1 else "% - Bahan Baku"]
+    catalog = frappe.db.sql(
+        f"SELECT name, item_name, stock_uom FROM `tabItem` WHERE disabled = 0 AND is_stock_item = 1 AND {group_filter}",
+        args,
+        as_dict=True,
+    )
+
+    rows = {r["item_code"]: r for r in data["rows"]}
+    for it in catalog:
+        code = _norm_code(it["name"])
+        row = rows.get(code)
+        if not row:
+            row = rows[code] = {
+                "item_code": code, "item_name": it["item_name"], "uom": it["stock_uom"],
+                "opening_stock": 0.0, "stock_in": 0.0, "stock_out": 0.0, "system_stock": 0.0,
+                "has_real_stock": False, "real_stock": None, "variance": None,
+                "damaged_qty": 0.0, "wasted_qty": 0.0, "menu_breakdown": [], "menu_count": 0,
+            }
+        row["kirim_code"] = it["name"]
+
+    single_day = start_date == end_date
+    editable = bool(warehouse) and single_day and start_date == str(frappe.utils.today())
+    for r in rows.values():
+        r.setdefault("kirim_code", r["item_code"] if frappe.db.exists("Item", r["item_code"]) else None)
+
+    kirim = _kirim_map(warehouse, start_date, [r["kirim_code"] for r in rows.values() if r["kirim_code"]]) if editable else {}
+    po = _preorder_qty(start_date, end_date, warehouse)
+    lusa = str(_parse_date(start_date) + datetime.timedelta(days=2))
+    po_lusa = _preorder_qty(lusa, lusa, warehouse) if single_day else {}
+
+    for code, r in rows.items():
+        r["kirim"] = kirim.get(r["kirim_code"], 0.0) if editable else r["stock_in"]
+        r["po_qty"] = po.get(code, [0.0, 0.0])[0]
+        later = po_lusa.get(code, [0.0, 0.0])
+        r["po_lusa_qty"] = later[0] if "pepes ikan" in (r["item_name"] or "").lower() else later[1]
+
+    data["rows"] = sorted(rows.values(), key=lambda r: (r["item_name"] or "").lower())
+    data["editable"] = editable
+    return data
+
+
+@frappe.whitelist()
+def owner_set_stock_kirim(pos_profile=None, item_code=None, qty=None, from_warehouse=None):
+    """Owner mengetik total Stok Kirim hari ini; yang dicatat ke Stock Entry hanya selisihnya."""
+    require_owner_access()
+    _, warehouse = _resolve_branch(pos_profile)
+    if not warehouse:
+        frappe.throw("Pilih satu cabang terlebih dahulu.")
+    if from_warehouse and from_warehouse == warehouse:
+        frappe.throw("Gudang asal dan tujuan harus berbeda.")
+    target = flt(qty)
+    if target < 0:
+        frappe.throw("Stok Kirim tidak boleh negatif.")
+    if not frappe.db.get_value("Item", item_code, "name", for_update=True):
+        frappe.throw(f"Item {item_code} tidak ditemukan.")
+
+    today = frappe.utils.today()
+    delta = flt(target - _kirim_map(warehouse, today, [item_code]).get(item_code, 0.0), 6)
+    if not delta:
+        return {"qty": target, "delta": 0}
+
+    if from_warehouse:
+        purpose = "Material Transfer"
+        source, dest = (from_warehouse, warehouse) if delta > 0 else (warehouse, from_warehouse)
+    else:
+        purpose = "Material Receipt" if delta > 0 else "Material Issue"
+        source, dest = (None, warehouse) if delta > 0 else (warehouse, None)
+
+    se = frappe.get_doc({
+        "doctype": "Stock Entry",
+        "purpose": purpose,
+        "stock_entry_type": purpose,
+        "company": frappe.db.get_value("Warehouse", warehouse, "company"),
+        "remarks": "Isian Stok Kirim dari dashboard owner",
+        "items": [{
+            "item_code": item_code,
+            "qty": abs(delta),
+            "s_warehouse": source,
+            "t_warehouse": dest,
+            "allow_zero_valuation_rate": 1,
+        }],
+    })
+    se.flags.ignore_permissions = True
+    se.insert()
+    se.submit()
+    return {"qty": target, "delta": delta, "name": se.name}
 
 
 @frappe.whitelist()
@@ -2200,7 +2370,8 @@ def branch_daily_stock_report(branch_filter=None, date=None, filter_type="daily"
         start_date, end_date, _, _ = resolve_date_ranges(
             filter_type=filter_type, from_date=from_date, to_date=to_date
         )
-    return _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse, "all")
+    data = _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse, "all")
+    return _build_stock_sheet(data, str(start_date), str(end_date), warehouse)
 
 
 @frappe.whitelist()
