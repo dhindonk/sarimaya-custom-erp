@@ -1,0 +1,953 @@
+<style>
+  .mm-root { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .mm-panel {
+    flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column;
+    background: var(--card-bg); border: 1px solid var(--border-color);
+    border-radius: var(--radius); overflow: hidden;
+  }
+  .mm-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border-color); flex-shrink: 0;
+  }
+  .mm-bar-left { display: flex; align-items: center; gap: 10px; flex: 1 1 260px; flex-wrap: wrap; }
+  .mm-bar-right { display: flex; align-items: center; gap: 8px; }
+  .mm-select-all {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
+    color: var(--text-muted); cursor: pointer; user-select: none; white-space: nowrap;
+  }
+  .mm-select-all input, .mm-check {
+    -webkit-appearance: none; appearance: none;
+    width: 16px; height: 16px; margin: 0; flex-shrink: 0;
+    border-radius: 4.5px; border: 1.5px solid #D4D4D4; background: #FFFFFF;
+    cursor: pointer; background-repeat: no-repeat; background-position: center; background-size: 11px 11px;
+    transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+  }
+  .mm-select-all input:hover, .mm-check:hover { border-color: #A3A3A3; background-color: #FAFAFA; }
+  .mm-select-all input:checked, .mm-check:checked {
+    background-color: #171717; border-color: #171717;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23ffffff' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5 6.5 11.5 12.5 4.5'/%3E%3C/svg%3E");
+  }
+  .mm-select-all input:focus-visible, .mm-check:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(23, 23, 23, 0.14); }
+  .mm-bulk-bar {
+    display: none; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    padding: 8px 12px; background: #F5F5F5; border-bottom: 1px solid var(--border-strong); flex-shrink: 0;
+  }
+  .mm-bulk-bar.open { display: flex; }
+  .mm-bulk-actions { display: flex; align-items: center; gap: 6px; }
+  .mm-bulk-actions button { height: 28px; padding: 0 10px; font-size: 12px; }
+
+  .mm-grid-wrap { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px; background: var(--bg-color); }
+  .mm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+  .mm-card {
+    background: var(--card-bg); border: 1px solid var(--border-color); border-radius: var(--radius);
+    padding: 12px; display: flex; flex-direction: column; gap: 10px; cursor: pointer;
+    transition: border-color 120ms ease, opacity 120ms ease;
+  }
+  .mm-card:hover { border-color: var(--border-strong); }
+  .mm-card.is-selected { border-color: #171717; background: #FAFAFA; }
+  .mm-card.is-disabled { opacity: 0.62; background: #FCFCFC; }
+  .mm-card.is-disabled.is-selected { opacity: 0.85; border-color: #171717; background: #FAFAFA; }
+  .mm-card-top { display: flex; align-items: flex-start; gap: 10px; }
+  .mm-card-chk { padding-top: 2px; flex-shrink: 0; }
+  .mm-thumb {
+    width: 44px; height: 44px; border-radius: 6px; overflow: hidden; flex-shrink: 0;
+    background: var(--control-bg); border: 1px solid var(--border-color);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 600; color: var(--text-muted);
+  }
+  .mm-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .mm-meta { flex: 1 1 auto; min-width: 0; }
+  .mm-name {
+    font-size: 13px; font-weight: 500; color: var(--text-color); line-height: 1.3;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .mm-cat { font-size: 11.5px; color: var(--text-light); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mm-switch { position: relative; display: inline-flex; flex-shrink: 0; cursor: pointer; margin-top: 1px; }
+  .mm-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .mm-sw-track {
+    position: relative; width: 32px; height: 18px; background: #D4D4D4;
+    border-radius: 999px; transition: background-color 140ms ease;
+  }
+  .mm-sw-thumb {
+    position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+    background: #FFFFFF; border-radius: 50%; transition: transform 140ms ease;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+  }
+  .mm-switch input:checked + .mm-sw-track { background: var(--text-color); }
+  .mm-switch input:checked + .mm-sw-track .mm-sw-thumb { transform: translateX(14px); }
+  .mm-switch input:focus-visible + .mm-sw-track { box-shadow: 0 0 0 2px rgba(23, 23, 23, 0.18); }
+
+  .mm-card-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding-top: 8px; border-top: 1px solid var(--border-color);
+  }
+  .mm-price { font-size: 13px; font-weight: 500; color: var(--text-color); font-variant-numeric: tabular-nums; }
+  .mm-price.zero { color: var(--text-light); font-weight: 400; }
+  .mm-badges { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+  .mm-pill {
+    display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 999px;
+    font-size: 11px; font-weight: 500; background: var(--control-bg); color: var(--text-muted); white-space: nowrap;
+  }
+  .mm-pill.out { background: var(--down-bg); color: var(--down); }
+  .mm-pill.ok { background: var(--up-bg); color: var(--up); }
+
+  /* All-in-one Menu Modal */
+  .mm-backdrop {
+    position: fixed; inset: 0; background: rgba(23, 23, 23, 0.45); display: none;
+    align-items: center; justify-content: center; z-index: 120; padding: 16px;
+  }
+  .mm-backdrop.open { display: flex; }
+  .mm-modal {
+    background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: 12px;
+    width: calc(100vw - 32px); max-width: 640px; max-height: 90vh; display: flex;
+    flex-direction: column; box-shadow: 0 16px 36px rgba(0, 0, 0, 0.14); overflow: hidden;
+  }
+  .mm-modal-head {
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+    padding: 14px 18px; border-bottom: 1px solid var(--border-color);
+  }
+  .mm-modal-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
+  .mm-modal-head .sub { font-size: 12px; color: var(--text-light); margin-top: 2px; }
+  .mm-modal-body { flex: 1 1 auto; padding: 16px 18px; overflow-y: auto; display: grid; gap: 14px; }
+  .mm-modal-foot {
+    display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px;
+    border-top: 1px solid var(--border-color); background: #FBFBFB;
+  }
+  .mm-sec-title { font-size: 12px; font-weight: 600; color: var(--text-color); margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; }
+  .mm-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .mm-field { display: grid; gap: 4px; }
+  .mm-lbl { font-size: 12px; font-weight: 500; color: var(--text-muted); }
+  .mm-input {
+    width: 100%; height: 34px; padding: 0 10px; background: var(--control-bg);
+    border: 1px solid var(--border-color); border-radius: var(--radius);
+    color: var(--text-color); font: inherit; font-size: 13px; outline: none;
+  }
+  .mm-input:focus { background: var(--card-bg); border-color: var(--border-strong); box-shadow: 0 0 0 2px rgba(23, 23, 23, 0.08); }
+  .mm-info-row {
+    display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 14px; align-items: stretch;
+  }
+  .mm-info-fields { display: grid; gap: 10px; align-content: space-between; min-width: 0; }
+  .mm-dropzone {
+    position: relative; width: 112px; height: 112px; border: 1px dashed var(--border-strong);
+    border-radius: var(--radius); background: var(--bg-color); cursor: pointer; overflow: hidden;
+    display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 4px;
+    transition: border-color 140ms ease, background-color 140ms ease, opacity 140ms ease;
+    user-select: none;
+  }
+  .mm-dropzone:hover, .mm-dropzone.dragover { border-color: var(--text-color); background: var(--control-bg); }
+  .mm-dropzone.uploading { opacity: 0.65; pointer-events: none; }
+  .mm-dropzone.has-img { border-style: solid; border-color: var(--border-color); background: var(--control-bg); }
+  .mm-dz-empty {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 3px; text-align: center; padding: 8px; color: var(--text-light);
+  }
+  .mm-dz-empty .dz-lbl { font-size: 11.5px; font-weight: 500; color: var(--text-muted); }
+  .mm-dz-empty .dz-sub { font-size: 10.5px; color: var(--text-light); }
+  .mm-dz-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .mm-dz-hover {
+    position: absolute; inset: auto 0 0 0; height: 26px;
+    background: rgba(23, 23, 23, 0.68); color: #FFFFFF;
+    font-size: 11px; font-weight: 500; display: flex; align-items: center; justify-content: center;
+    opacity: 0; transition: opacity 140ms ease; pointer-events: none;
+  }
+  .mm-dropzone.has-img:hover .mm-dz-hover { opacity: 1; }
+  .mm-dz-del {
+    position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; padding: 0;
+    border: 1px solid rgba(0, 0, 0, 0.08); border-radius: 6px;
+    background: rgba(255, 255, 255, 0.92); color: var(--text-muted);
+    display: none; align-items: center; justify-content: center; cursor: pointer;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); z-index: 2;
+  }
+  .mm-dropzone.has-img .mm-dz-del { display: inline-flex; }
+  .mm-dz-del:hover { background: var(--down-bg); color: var(--down); border-color: #FECACA; }
+  .mm-bundle-box {
+    background: var(--bg-color); border: 1px solid var(--border-color); border-radius: var(--radius);
+    padding: 10px; display: none; gap: 10px;
+  }
+  .mm-bundle-box.open { display: grid; }
+  .mm-bundle-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+  .mm-bundle-add .mm-ba-item { flex: 1 1 220px; }
+  .mm-bundle-add .mm-ba-qty { flex: 0 1 90px; }
+  .mm-bundle-list { display: grid; gap: 6px; }
+  .mm-bundle-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 6px;
+    padding: 6px 10px; font-size: 12.5px;
+  }
+  .mm-bundle-row-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .mm-err {
+    display: none; padding: 8px 10px; border-radius: var(--radius);
+    background: var(--down-bg); color: var(--down); font-size: 12.5px;
+  }
+
+  /* Compact searchable dropdown local to Menu Manager */
+  .mm-dd { position: relative; width: 100%; }
+  .mm-dd-trig {
+    width: 100%; height: 32px; background: var(--control-bg); border: 1px solid transparent;
+    border-radius: var(--radius); padding: 0 10px; display: flex; align-items: center;
+    justify-content: space-between; gap: 6px; font: inherit; font-size: 13px;
+    font-weight: 500; color: var(--text-color); cursor: pointer; text-align: left;
+  }
+  .mm-dd.in-form .mm-dd-trig { height: 34px; border-color: var(--border-color); }
+  .mm-dd-trig:hover { background: var(--control-hover); }
+  .mm-dd-trig:disabled { opacity: 0.65; cursor: not-allowed; }
+  .mm-dd-lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; }
+  .mm-dd-menu {
+    position: absolute; top: calc(100% + 4px); left: 0; min-width: 100%; width: max-content; max-width: 320px;
+    background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: var(--radius);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1); padding: 4px; z-index: 150; display: none; overflow: hidden;
+  }
+  .mm-dd.in-form .mm-dd-menu { width: 100%; max-width: none; }
+  .mm-dd.open .mm-dd-menu { display: block; }
+  .mm-dd-sw { padding: 4px; border-bottom: 1px solid var(--border-color); margin-bottom: 4px; }
+  .mm-dd-search {
+    width: 100%; height: 28px; padding: 0 8px; background: var(--control-bg);
+    border: 1px solid transparent; border-radius: 6px; font: inherit; font-size: 12.5px; outline: none;
+  }
+  .mm-dd-search:focus { background: var(--card-bg); border-color: var(--border-strong); }
+  .mm-dd-list { max-height: 210px; overflow-y: auto; }
+  .mm-dd-item {
+    width: 100%; min-height: 30px; height: auto; border: none; background: transparent;
+    padding: 5px 8px; border-radius: 6px; display: flex; align-items: center;
+    justify-content: space-between; gap: 8px; font: inherit; font-size: 12.5px;
+    color: var(--text-color); cursor: pointer; text-align: left; white-space: normal;
+  }
+  .mm-dd-item:hover { background: var(--control-bg); }
+  .mm-dd-item.selected { background: var(--control-bg); font-weight: 600; }
+  .mm-dd-sub { font-size: 11px; color: var(--text-light); font-weight: 400; }
+
+  @media (max-width: 640px) {
+    .mm-grid-2 { grid-template-columns: 1fr; }
+    .mm-info-row { grid-template-columns: 1fr; }
+    .mm-dropzone { width: 100%; height: 132px; }
+    .mm-backdrop { padding: 0; align-items: flex-end; }
+    .mm-modal { width: 100%; max-height: 92vh; border-radius: 14px 14px 0 0; }
+  }
+</style>
+
+<div class="mm-root">
+  <div class="local-toolbar" aria-label="Filter Menu POS">
+    <div class="lt-left">
+      <div class="dd-slot" id="mmBranchSlot"></div>
+      <div class="dd-slot" id="mmChannelSlot"></div>
+      <div class="dd-slot" id="mmCatSlot"></div>
+      <div class="dd-slot" id="mmStatusSlot"></div>
+      <button type="button" class="icon-btn" id="mmResetBtn" title="Reset Filter" aria-label="Reset Filter"></button>
+    </div>
+  </div>
+
+  <div class="mm-panel">
+    <div class="mm-bar">
+      <div class="mm-bar-left">
+        <div class="search-box">
+          <span class="sb-icon" id="mmSearchIcon"></span>
+          <input type="search" id="mmSearch" placeholder="Cari nama atau kode menu..." />
+          <button type="button" class="search-clear" id="mmSearchClear" aria-label="Hapus pencarian"></button>
+        </div>
+        <label class="mm-select-all">
+          <input type="checkbox" id="mmSelectAll" />
+          <span>Pilih semua</span>
+        </label>
+      </div>
+      <div class="mm-bar-right">
+        <span class="kpi-sub" id="mmCountLabel">0 menu</span>
+      </div>
+    </div>
+
+    <div class="mm-bulk-bar" id="mmBulkBar">
+      <span class="kpi-sub" id="mmBulkCount" style="color:var(--text-color);font-weight:500;">0 menu dipilih</span>
+      <div class="mm-bulk-actions">
+        <button type="button" id="mmBulkEnableBtn">Aktifkan</button>
+        <button type="button" class="danger" id="mmBulkDisableBtn">Nonaktifkan</button>
+        <button type="button" id="mmBulkCancelBtn">Batal</button>
+      </div>
+    </div>
+
+    <div class="mm-grid-wrap">
+      <div id="mmGridState" class="empty" style="display:none;"></div>
+      <div class="mm-grid" id="mmGrid"></div>
+    </div>
+  </div>
+</div>
+
+<!-- All-in-One Create / Edit Menu Modal -->
+<div class="mm-backdrop" id="mmModal" role="dialog" aria-modal="true">
+  <div class="mm-modal">
+    <div class="mm-modal-head">
+      <div>
+        <h3 id="mmModalTitle">Tambah Menu</h3>
+        <div class="sub" id="mmModalSub">Info menu, harga per channel, dan resep dalam satu layar</div>
+      </div>
+      <button type="button" class="modal-close" id="mmModalCloseBtn" aria-label="Tutup"></button>
+    </div>
+    <div class="mm-modal-body">
+      <div class="mm-err" id="mmFormError"></div>
+
+      <div>
+        <div class="mm-sec-title">Info Menu</div>
+        <div class="mm-info-row">
+          <div class="mm-dropzone" id="mmDropzone" role="button" tabindex="0" aria-label="Upload foto menu" title="Klik atau tarik gambar ke sini">
+            <input type="file" id="mmImgFile" accept="image/*" style="display:none;" />
+            <div id="mmImgPreview" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;"></div>
+            <div class="mm-dz-hover">Ganti</div>
+            <button type="button" class="mm-dz-del" id="mmImgClearBtn" title="Hapus foto" aria-label="Hapus foto"></button>
+          </div>
+          <div class="mm-info-fields">
+            <div class="mm-field">
+              <label class="mm-lbl" for="mmItemName">Nama Menu *</label>
+              <input type="text" class="mm-input" id="mmItemName" placeholder="Mis. Ayam Bakar Rempah" />
+            </div>
+            <div class="mm-field">
+              <label class="mm-lbl">Kategori *</label>
+              <div id="mmFormCatSlot"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="mm-sec-title">Harga per Channel</div>
+        <div class="mm-grid-2">
+          <div class="mm-field">
+            <label class="mm-lbl" for="mmPriceDineIn">Harga Toko (Dine In / Takeaway)</label>
+            <input type="text" inputmode="numeric" class="mm-input num" id="mmPriceDineIn" placeholder="0" />
+          </div>
+          <div class="mm-field">
+            <label class="mm-lbl" for="mmPriceGoFood">GoFood</label>
+            <input type="text" inputmode="numeric" class="mm-input num" id="mmPriceGoFood" placeholder="0" />
+          </div>
+          <div class="mm-field">
+            <label class="mm-lbl" for="mmPriceGrabFood">GrabFood</label>
+            <input type="text" inputmode="numeric" class="mm-input num" id="mmPriceGrabFood" placeholder="0" />
+          </div>
+          <div class="mm-field">
+            <label class="mm-lbl" for="mmPriceShopeeFood">ShopeeFood</label>
+            <input type="text" inputmode="numeric" class="mm-input num" id="mmPriceShopeeFood" placeholder="0" />
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="mm-sec-title">
+          <span>Resep Bahan Baku (Bundle)</span>
+          <label class="mm-switch" title="Aktifkan resep bahan baku">
+            <input type="checkbox" id="mmIsBundleToggle" />
+            <span class="mm-sw-track"><span class="mm-sw-thumb"></span></span>
+          </label>
+        </div>
+        <div class="mm-bundle-box" id="mmBundleBox">
+          <div class="mm-bundle-add">
+            <div class="mm-field mm-ba-item">
+              <label class="mm-lbl">Bahan Baku</label>
+              <div id="mmFormRmSlot"></div>
+            </div>
+            <div class="mm-field mm-ba-qty">
+              <label class="mm-lbl">Qty</label>
+              <input type="text" inputmode="decimal" class="mm-input num" id="mmFormRmQty" placeholder="1" style="text-align:right;" />
+            </div>
+            <button type="button" id="mmFormRmAddBtn">Tambah</button>
+          </div>
+          <div class="mm-bundle-list" id="mmBundleList"></div>
+        </div>
+      </div>
+    </div>
+    <div class="mm-modal-foot">
+      <button type="button" class="primary" id="mmSaveBtn">Simpan Menu</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const _$ = (id) => document.getElementById(id);
+  const _esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const _fmtRp = (n) => "Rp " + Math.round(Number(n || 0)).toLocaleString("id-ID");
+  const _fmtNum = (n) => {
+    const v = Number(n || 0);
+    return Number.isInteger(v) ? v.toLocaleString("id-ID") : v.toLocaleString("id-ID", { maximumFractionDigits: 2 });
+  };
+  const _digits = (raw) => String(raw == null ? "" : raw).replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+  const _fmtInputRp = (raw) => {
+    const d = _digits(raw);
+    return d ? Number(d).toLocaleString("id-ID") : "";
+  };
+  const _cleanDec = (raw) => {
+    let s = String(raw == null ? "" : raw).replace(/,/g, ".").replace(/[^\d.]/g, "");
+    const i = s.indexOf(".");
+    if (i !== -1) s = s.slice(0, i + 1) + s.slice(i + 1).replace(/\./g, "");
+    if (!s) return "";
+    if (s.startsWith(".")) s = "0" + s;
+    const p = s.split(".");
+    const ip = p[0].replace(/^0+(?=\d)/, "") || "0";
+    return p.length > 1 ? `${ip}.${p[1].slice(0, 3)}` : ip;
+  };
+  const _ico = (path, sz = 14) => `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+  const ICO_CHEV = _ico('<path d="m6 9 6 6 6-6"/>', 13);
+  const ICO_CHECK = _ico('<path d="M20 6 9 17l-5-5"/>', 13);
+  const ICO_X = _ico('<path d="M18 6 6 18M6 6l12 12"/>', 15);
+  const ICO_SEARCH = _ico('<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>', 14);
+  const ICO_UPLOAD = _ico('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>', 18);
+  const ICO_TRASH = _ico('<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>', 13);
+  const ICO_LOAD = '<svg class="spin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>';
+
+  const openMenus = new Set();
+  document.addEventListener("click", () => openMenus.forEach((fn) => fn(false)));
+
+  function makeDD(mount, options, initial, onChange, cfg = {}) {
+    let val = initial;
+    let opts = Array.isArray(options) ? options : [];
+    const root = document.createElement("div");
+    root.className = "mm-dd" + (cfg.inForm ? " in-form" : "");
+    root.innerHTML = `
+      <button type="button" class="mm-dd-trig" aria-expanded="false">
+        <span class="mm-dd-lbl"></span>
+        <span style="display:inline-flex;color:var(--text-light);flex-shrink:0;">${ICO_CHEV}</span>
+      </button>
+      <div class="mm-dd-menu">
+        ${cfg.searchable ? `<div class="mm-dd-sw"><input type="search" class="mm-dd-search" placeholder="${_esc(cfg.searchPlaceholder || "Cari...")}" /></div>` : ""}
+        <div class="mm-dd-list"></div>
+      </div>`;
+    mount.innerHTML = "";
+    mount.appendChild(root);
+    const trig = root.querySelector(".mm-dd-trig");
+    const lbl = root.querySelector(".mm-dd-lbl");
+    const menu = root.querySelector(".mm-dd-menu");
+    const list = root.querySelector(".mm-dd-list");
+    const srch = root.querySelector(".mm-dd-search");
+
+    function paintTrig() {
+      const a = opts.find((o) => o.value === val);
+      lbl.textContent = a ? a.label : (cfg.placeholder || "Pilih...");
+      lbl.style.color = a ? "var(--text-color)" : "var(--text-light)";
+    }
+    function paintList() {
+      const q = srch ? srch.value.trim().toLowerCase() : "";
+      const vis = opts.filter((o) => !q || String(o.label || "").toLowerCase().includes(q) || String(o.sub || "").toLowerCase().includes(q) || String(o.value || "").toLowerCase().includes(q));
+      list.innerHTML = vis.length
+        ? vis.map((o) => `<button type="button" class="mm-dd-item ${o.value === val ? "selected" : ""}" data-v="${_esc(o.value)}"><div><div>${_esc(o.label)}</div>${o.sub ? `<div class="mm-dd-sub">${_esc(o.sub)}</div>` : ""}</div><span style="opacity:${o.value === val ? 1 : 0};display:inline-flex;">${ICO_CHECK}</span></button>`).join("")
+        : `<div class="mm-dd-sub" style="padding:10px;text-align:center;">Tidak ada hasil</div>`;
+    }
+    function setOpen(f) {
+      if (f) {
+        openMenus.forEach((fn) => fn(false));
+        root.classList.add("open");
+        trig.setAttribute("aria-expanded", "true");
+        if (srch) { srch.value = ""; paintList(); setTimeout(() => srch.focus(), 10); }
+        else paintList();
+      } else {
+        root.classList.remove("open");
+        trig.setAttribute("aria-expanded", "false");
+      }
+    }
+    openMenus.add(setOpen);
+    trig.addEventListener("click", (e) => { if (trig.disabled) return; e.stopPropagation(); setOpen(!root.classList.contains("open")); });
+    menu.addEventListener("click", (e) => e.stopPropagation());
+    if (srch) srch.addEventListener("input", paintList);
+    list.addEventListener("click", (e) => {
+      const it = e.target.closest(".mm-dd-item");
+      if (!it) return;
+      const nv = it.dataset.v;
+      setOpen(false);
+      if (nv !== val) { val = nv; paintTrig(); if (onChange) onChange(nv); }
+    });
+    paintTrig();
+    paintList();
+    return {
+      get value() { return val; },
+      setValue(nv) { val = nv; paintTrig(); paintList(); },
+      setOptions(no, nv) { opts = Array.isArray(no) ? no : []; if (nv !== undefined) val = nv; paintTrig(); paintList(); },
+      setDisabled(f) { trig.disabled = Boolean(f); }
+    };
+  }
+
+  let cfg = { csrfToken: "", branches: [], toast: null };
+  let state = {
+    loaded: false,
+    loading: false,
+    products: [],
+    categories: [],
+    allCategories: [],
+    rawMaterials: [],
+    selected: new Set(),
+    editCode: "",
+    imgUrl: "",
+    bundleItems: [],
+    uploading: false,
+    saving: false
+  };
+  let ddBranch, ddChannel, ddCat, ddStatus, ddFormCat, ddFormRm;
+
+  function notify(msg) {
+    if (cfg.toast) cfg.toast(msg);
+  }
+
+  function setBusy(btn, busy, label) {
+    if (!btn) return;
+    if (busy) {
+      if (!btn.dataset.orig) btn.dataset.orig = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `${ICO_LOAD} ${_esc(label || "Memproses...")}`;
+    } else {
+      btn.disabled = false;
+      if (btn.dataset.orig) { btn.innerHTML = btn.dataset.orig; delete btn.dataset.orig; }
+    }
+  }
+
+  function getFiltered() {
+    const q = _$("mmSearch").value.trim().toLowerCase();
+    const cat = ddCat ? ddCat.value : "all";
+    const st = ddStatus ? ddStatus.value : "all";
+    return state.products.filter((p) => {
+      if (cat !== "all" && p.display_category !== cat && p.item_group !== cat) return false;
+      if (st === "active" && p.is_disabled) return false;
+      if (st === "disabled" && !p.is_disabled) return false;
+      if (st === "out" && p.in_stock) return false;
+      if (q && !String(p.item_name || "").toLowerCase().includes(q) && !String(p.item_code || "").toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }
+
+  function syncBulkBar() {
+    const cnt = state.selected.size;
+    _$("mmBulkBar").classList.toggle("open", cnt > 0);
+    _$("mmBulkCount").textContent = `${cnt} menu dipilih`;
+    const vis = getFiltered();
+    _$("mmSelectAll").checked = vis.length > 0 && vis.every((p) => state.selected.has(p.item_code));
+  }
+
+  function renderGrid() {
+    const q = _$("mmSearch").value.trim();
+    _$("mmSearchClear").classList.toggle("visible", q.length > 0);
+    const ch = ddChannel ? ddChannel.value : "dineIn";
+    const list = getFiltered();
+    _$("mmCountLabel").textContent = `${list.length} menu`;
+
+    const grid = _$("mmGrid");
+    const stEl = _$("mmGridState");
+    if (!list.length) {
+      grid.innerHTML = "";
+      stEl.style.display = "block";
+      stEl.textContent = state.products.length ? "Tidak ada menu yang cocok dengan filter." : "Belum ada menu terdaftar.";
+      syncBulkBar();
+      return;
+    }
+    stEl.style.display = "none";
+    grid.innerHTML = list.map((p) => {
+      const price = Number((p.channel_prices && p.channel_prices[ch]) || 0);
+      const checked = state.selected.has(p.item_code);
+      const initial = (p.item_name || "M").trim().slice(0, 1).toUpperCase();
+      const thumbHtml = p.image_url
+        ? `<img src="${_esc(p.image_url)}" alt="${_esc(p.item_name)}" loading="lazy" />`
+        : _esc(initial);
+      const stockPill = p.has_stock_tracking
+        ? (p.projected_qty > 0
+          ? `<span class="mm-pill ok">${_fmtNum(p.projected_qty)} porsi</span>`
+          : `<span class="mm-pill out">Stok Habis</span>`)
+        : "";
+      const bundlePill = p.is_bundle ? `<span class="mm-pill">Bundle (${(p.bundle_items || []).length})</span>` : "";
+      return `
+        <article class="mm-card ${p.is_disabled ? "is-disabled" : ""} ${checked ? "is-selected" : ""}" data-code="${_esc(p.item_code)}">
+          <div class="mm-card-top">
+            <label class="mm-card-chk" title="Pilih untuk aksi massal">
+              <input type="checkbox" class="mm-check" data-chk="${_esc(p.item_code)}" ${checked ? "checked" : ""} />
+            </label>
+            <div class="mm-thumb">${thumbHtml}</div>
+            <div class="mm-meta">
+              <div class="mm-name" title="${_esc(p.item_name)}">${_esc(p.item_name)}</div>
+              <div class="mm-cat">${_esc(p.display_category || p.item_group || "-")}</div>
+            </div>
+            <label class="mm-switch" title="${p.is_disabled ? "Aktifkan menu di cabang ini" : "Matikan menu di cabang ini"}">
+              <input type="checkbox" data-toggle="${_esc(p.item_code)}" ${p.is_disabled ? "" : "checked"} />
+              <span class="mm-sw-track"><span class="mm-sw-thumb"></span></span>
+            </label>
+          </div>
+          <div class="mm-card-foot">
+            <span class="mm-price ${price > 0 ? "" : "zero"}">${price > 0 ? _fmtRp(price) : "Belum ada harga"}</span>
+            <div class="mm-badges">${bundlePill}${stockPill}</div>
+          </div>
+        </article>`;
+    }).join("");
+    syncBulkBar();
+  }
+
+  async function loadCatalog() {
+    if (state.loading) return;
+    const branch = ddBranch ? ddBranch.value : "";
+    if (!branch) {
+      _$("mmGrid").innerHTML = "";
+      _$("mmGridState").style.display = "block";
+      _$("mmGridState").textContent = "Tidak ada cabang POS aktif untuk akun ini.";
+      return;
+    }
+    state.loading = true;
+    _$("mmGridState").style.display = "block";
+    _$("mmGridState").textContent = "Memuat katalog menu...";
+    _$("mmGrid").innerHTML = "";
+    try {
+      const res = await fetch(`/api/method/get_menu_catalog?pos_profile=${encodeURIComponent(branch)}`, { credentials: "same-origin" });
+      if (!res.ok) throw new Error("Gagal memuat katalog menu.");
+      const data = (await res.json()).message || {};
+      state.loaded = true;
+      state.products = data.products || [];
+      state.categories = data.categories || [];
+      state.allCategories = data.all_categories || state.categories;
+      state.rawMaterials = data.raw_materials || [];
+      state.selected.clear();
+
+      const catOpts = [{ value: "all", label: "Semua Kategori" }].concat(state.categories.map((c) => ({ value: c, label: c })));
+      const prevCat = ddCat.value;
+      ddCat.setOptions(catOpts, catOpts.some((o) => o.value === prevCat) ? prevCat : "all");
+      const defaultFormCat = state.categories[0] || state.allCategories[0] || "";
+      ddFormCat.setOptions(state.allCategories.map((c) => ({ value: c, label: c })), defaultFormCat);
+      ddFormRm.setOptions(state.rawMaterials.map((r) => ({ value: r.item_code, label: r.item_name, sub: `${r.item_code} · ${r.uom}` })), "");
+      renderGrid();
+    } catch (err) {
+      _$("mmGridState").style.display = "block";
+      _$("mmGridState").textContent = err.message || "Gagal memuat menu.";
+    } finally {
+      state.loading = false;
+    }
+  }
+
+  async function toggleCodes(codes, disableFlag) {
+    const branch = ddBranch.value;
+    if (!branch || !codes.length) return;
+    const prevMap = {};
+    codes.forEach((c) => {
+      const p = state.products.find((x) => x.item_code === c);
+      if (p) { prevMap[c] = p.is_disabled; p.is_disabled = Boolean(disableFlag); }
+    });
+    renderGrid();
+    try {
+      const res = await fetch("/api/method/toggle_branch_menu", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "X-Frappe-CSRF-Token": cfg.csrfToken },
+        body: JSON.stringify({ pos_profile: branch, item_codes: JSON.stringify(codes), is_disabled: disableFlag ? 1 : 0 })
+      });
+      if (!res.ok) throw new Error("Gagal mengubah status menu.");
+      notify(disableFlag ? `${codes.length} menu dinonaktifkan` : `${codes.length} menu diaktifkan`);
+    } catch (err) {
+      codes.forEach((c) => {
+        const p = state.products.find((x) => x.item_code === c);
+        if (p && c in prevMap) p.is_disabled = prevMap[c];
+      });
+      renderGrid();
+      notify(err.message || "Gagal mengubah status menu.");
+    }
+  }
+
+  function showFormErr(msg) {
+    const el = _$("mmFormError");
+    el.style.display = msg ? "block" : "none";
+    el.textContent = msg || "";
+  }
+
+  function paintImgPreview() {
+    const dz = _$("mmDropzone");
+    const prev = _$("mmImgPreview");
+    if (state.imgUrl) {
+      dz.classList.add("has-img");
+      prev.innerHTML = `<img class="mm-dz-img" src="${_esc(state.imgUrl)}" alt="Preview" />`;
+    } else {
+      dz.classList.remove("has-img");
+      prev.innerHTML = `<div class="mm-dz-empty">${ICO_UPLOAD}<span class="dz-lbl">Upload Foto</span><span class="dz-sub">Drop / klik</span></div>`;
+    }
+  }
+
+  function renderBundleList() {
+    const el = _$("mmBundleList");
+    if (!state.bundleItems.length) {
+      el.innerHTML = `<div class="kpi-sub" style="text-align:center;padding:6px 0;">Belum ada bahan baku ditambahkan.</div>`;
+      return;
+    }
+    el.innerHTML = state.bundleItems.map((b, idx) => `
+      <div class="mm-bundle-row">
+        <div><span style="font-weight:500;">${_esc(b.item_name || b.item_code)}</span> <span class="kpi-sub">(${_esc(b.uom || "Nos")})</span></div>
+        <div class="mm-bundle-row-right">
+          <span class="num">${_fmtNum(b.qty)}</span>
+          <button type="button" class="danger" data-rm-b="${idx}" style="height:24px;padding:0 8px;font-size:11.5px;">Hapus</button>
+        </div>
+      </div>`).join("");
+  }
+
+  function openModal(product) {
+    showFormErr("");
+    const isEdit = Boolean(product);
+    state.editCode = isEdit ? product.item_code : "";
+    _$("mmModalTitle").textContent = isEdit ? `Edit Menu` : "Tambah Menu";
+    _$("mmModalSub").textContent = isEdit ? product.item_code : "Info menu, harga per channel, dan resep dalam satu layar";
+    _$("mmItemName").value = isEdit ? (product.item_name || "") : "";
+    const formCats = state.allCategories.length ? state.allCategories : state.categories;
+    const catVal = isEdit ? (product.item_group || formCats[0] || "") : (state.categories[0] || formCats[0] || "");
+    if (catVal && !formCats.includes(catVal)) {
+      const merged = formCats.concat([catVal]);
+      ddFormCat.setOptions(merged.map((c) => ({ value: c, label: c })), catVal);
+    } else {
+      ddFormCat.setOptions(formCats.map((c) => ({ value: c, label: c })), catVal);
+    }
+    state.imgUrl = isEdit ? (product.image_url || "") : "";
+    paintImgPreview();
+    const cp = (isEdit && product.channel_prices) || {};
+    _$("mmPriceDineIn").value = _fmtInputRp(cp.dineIn || "");
+    _$("mmPriceGoFood").value = _fmtInputRp(cp.gofood || "");
+    _$("mmPriceGrabFood").value = _fmtInputRp(cp.grabfood || "");
+    _$("mmPriceShopeeFood").value = _fmtInputRp(cp.shopeefood || "");
+
+    const isB = Boolean(isEdit && product.is_bundle);
+    _$("mmIsBundleToggle").checked = isB;
+    _$("mmBundleBox").classList.toggle("open", isB);
+    state.bundleItems = isB ? (product.bundle_items || []).map((b) => ({ item_code: b.item_code, item_name: b.item_name, qty: b.qty, uom: b.uom })) : [];
+    renderBundleList();
+    ddFormRm.setValue("");
+    _$("mmFormRmQty").value = "";
+
+    document.body.classList.add("modal-open");
+    _$("mmModal").classList.add("open");
+    setTimeout(() => _$("mmItemName").focus(), 20);
+  }
+
+  function closeModal() {
+    _$("mmModal").classList.remove("open");
+    document.body.classList.remove("modal-open");
+  }
+
+  async function saveMenu() {
+    if (state.saving || state.uploading) return;
+    showFormErr("");
+    const name = _$("mmItemName").value.trim();
+    if (!name) { showFormErr("Nama Menu wajib diisi."); _$("mmItemName").focus(); return; }
+    const isB = _$("mmIsBundleToggle").checked;
+    if (isB && !state.bundleItems.length) { showFormErr("Tambahkan minimal 1 bahan baku untuk menu Bundle."); return; }
+
+    const prices = {
+      dineIn: Number(_digits(_$("mmPriceDineIn").value) || 0),
+      gofood: Number(_digits(_$("mmPriceGoFood").value) || 0),
+      grabfood: Number(_digits(_$("mmPriceGrabFood").value) || 0),
+      shopeefood: Number(_digits(_$("mmPriceShopeeFood").value) || 0)
+    };
+    const btn = _$("mmSaveBtn");
+    state.saving = true;
+    setBusy(btn, true, "Menyimpan...");
+    try {
+      const res = await fetch("/api/method/save_menu_item", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "X-Frappe-CSRF-Token": cfg.csrfToken },
+        body: JSON.stringify({
+          item_code: state.editCode,
+          item_name: name,
+          item_group: ddFormCat.value,
+          image: state.imgUrl,
+          prices: JSON.stringify(prices),
+          is_bundle: isB ? 1 : 0,
+          bundle_items: JSON.stringify(state.bundleItems.map((b) => ({ item_code: b.item_code, qty: Number(b.qty) })))
+        })
+      });
+      const raw = await res.text();
+      if (!res.ok) {
+        let msg = "Gagal menyimpan menu.";
+        try {
+          const j = JSON.parse(raw);
+          if (j._server_messages) {
+            const arr = JSON.parse(j._server_messages);
+            if (arr.length) msg = JSON.parse(arr[0]).message || msg;
+          }
+        } catch {}
+        throw new Error(msg);
+      }
+      closeModal();
+      notify(state.editCode ? "Menu diperbarui" : "Menu baru ditambahkan");
+      await loadCatalog();
+    } catch (err) {
+      showFormErr(err.message || "Gagal menyimpan menu.");
+    } finally {
+      state.saving = false;
+      setBusy(btn, false);
+    }
+  }
+
+  function init(options) {
+    cfg = Object.assign({ csrfToken: "", branches: [], toast: null }, options || {});
+    _$("mmResetBtn").innerHTML = ICO_X;
+    _$("mmSearchIcon").innerHTML = ICO_SEARCH;
+    _$("mmSearchClear").innerHTML = _ico('<path d="M18 6 6 18M6 6l12 12"/>', 13);
+    _$("mmModalCloseBtn").innerHTML = ICO_X;
+    _$("mmImgClearBtn").innerHTML = ICO_TRASH;
+
+    const bOpts = (cfg.branches || []).map((b) => ({ value: b.name || b.value, label: b.name || b.label }));
+    ddBranch = makeDD(_$("mmBranchSlot"), bOpts.length ? bOpts : [{ value: "", label: "Tidak ada cabang" }], bOpts[0] ? bOpts[0].value : "", loadCatalog);
+    if (bOpts.length <= 1) ddBranch.setDisabled(true);
+
+    ddChannel = makeDD(_$("mmChannelSlot"), [
+      { value: "dineIn", label: "Harga Toko" },
+      { value: "gofood", label: "GoFood" },
+      { value: "grabfood", label: "GrabFood" },
+      { value: "shopeefood", label: "ShopeeFood" }
+    ], "dineIn", renderGrid);
+    ddCat = makeDD(_$("mmCatSlot"), [{ value: "all", label: "Semua Kategori" }], "all", renderGrid, { searchable: true, searchPlaceholder: "Cari kategori..." });
+    ddStatus = makeDD(_$("mmStatusSlot"), [
+      { value: "all", label: "Semua Status" },
+      { value: "active", label: "Aktif" },
+      { value: "disabled", label: "Nonaktif" },
+      { value: "out", label: "Stok Habis" }
+    ], "all", renderGrid);
+    ddFormCat = makeDD(_$("mmFormCatSlot"), [], "", null, { inForm: true, searchable: true, placeholder: "Pilih kategori...", searchPlaceholder: "Cari kategori..." });
+    ddFormRm = makeDD(_$("mmFormRmSlot"), [], "", null, { inForm: true, searchable: true, placeholder: "Cari bahan baku...", searchPlaceholder: "Ketik nama atau kode..." });
+
+    _$("mmSearch").addEventListener("input", renderGrid);
+    _$("mmSearchClear").addEventListener("click", () => { _$("mmSearch").value = ""; renderGrid(); _$("mmSearch").focus(); });
+    _$("mmResetBtn").addEventListener("click", () => {
+      ddChannel.setValue("dineIn");
+      ddCat.setValue("all");
+      ddStatus.setValue("all");
+      _$("mmSearch").value = "";
+      renderGrid();
+    });
+    _$("mmSelectAll").addEventListener("change", (e) => {
+      const checked = e.target.checked;
+      getFiltered().forEach((p) => { if (checked) state.selected.add(p.item_code); else state.selected.delete(p.item_code); });
+      renderGrid();
+    });
+    _$("mmBulkEnableBtn").addEventListener("click", async () => {
+      const codes = Array.from(state.selected);
+      state.selected.clear();
+      await toggleCodes(codes, false);
+    });
+    _$("mmBulkDisableBtn").addEventListener("click", async () => {
+      const codes = Array.from(state.selected);
+      state.selected.clear();
+      await toggleCodes(codes, true);
+    });
+    _$("mmBulkCancelBtn").addEventListener("click", () => { state.selected.clear(); renderGrid(); });
+
+    _$("mmGrid").addEventListener("click", (e) => {
+      const chk = e.target.closest("input[data-chk]");
+      if (chk) {
+        e.stopPropagation();
+        if (chk.checked) state.selected.add(chk.dataset.chk);
+        else state.selected.delete(chk.dataset.chk);
+        const cEl = chk.closest(".mm-card");
+        if (cEl) cEl.classList.toggle("is-selected", chk.checked);
+        syncBulkBar();
+        return;
+      }
+      const sw = e.target.closest(".mm-switch");
+      if (sw) { e.stopPropagation(); return; }
+      const card = e.target.closest(".mm-card[data-code]");
+      if (card) {
+        const found = state.products.find((x) => x.item_code === card.dataset.code);
+        if (found) openModal(found);
+      }
+    });
+    _$("mmGrid").addEventListener("change", (e) => {
+      const tog = e.target.closest("input[data-toggle]");
+      if (!tog) return;
+      toggleCodes([tog.dataset.toggle], !tog.checked);
+    });
+
+    ["mmPriceDineIn", "mmPriceGoFood", "mmPriceGrabFood", "mmPriceShopeeFood"].forEach((id) => {
+      _$(id).addEventListener("input", () => {
+        const f = _fmtInputRp(_$(id).value);
+        if (_$(id).value !== f) _$(id).value = f;
+      });
+    });
+    _$("mmFormRmQty").addEventListener("input", () => {
+      const c = _cleanDec(_$("mmFormRmQty").value);
+      if (_$("mmFormRmQty").value !== c) _$("mmFormRmQty").value = c;
+    });
+    _$("mmIsBundleToggle").addEventListener("change", (e) => _$("mmBundleBox").classList.toggle("open", e.target.checked));
+    _$("mmFormRmAddBtn").addEventListener("click", () => {
+      const code = ddFormRm.value;
+      const qty = Number(_cleanDec(_$("mmFormRmQty").value) || 0);
+      if (!code) { notify("Pilih bahan baku terlebih dahulu"); return; }
+      if (!(qty > 0)) { notify("Qty bahan harus lebih dari 0"); _$("mmFormRmQty").focus(); return; }
+      const meta = state.rawMaterials.find((r) => r.item_code === code);
+      if (!meta) return;
+      const ex = state.bundleItems.find((b) => b.item_code === code);
+      if (ex) ex.qty = Number(ex.qty) + qty;
+      else state.bundleItems.push({ item_code: code, item_name: meta.item_name, uom: meta.uom, qty });
+      ddFormRm.setValue("");
+      _$("mmFormRmQty").value = "";
+      renderBundleList();
+    });
+    _$("mmBundleList").addEventListener("click", (e) => {
+      const rm = e.target.closest("[data-rm-b]");
+      if (!rm) return;
+      state.bundleItems.splice(Number(rm.dataset.rmB), 1);
+      renderBundleList();
+    });
+
+    async function uploadImageFile(file) {
+      if (!file) return;
+      if (!String(file.type || "").startsWith("image/")) {
+        notify("Pilih file gambar (JPG, PNG, WEBP)");
+        return;
+      }
+      const dz = _$("mmDropzone");
+      state.uploading = true;
+      dz.classList.add("uploading");
+      try {
+        const fd = new FormData();
+        fd.append("file", file);
+        fd.append("is_private", "0");
+        const res = await fetch("/api/method/upload_file", {
+          method: "POST", credentials: "same-origin",
+          headers: { "X-Frappe-CSRF-Token": cfg.csrfToken },
+          body: fd
+        });
+        if (!res.ok) throw new Error("Gagal mengupload foto.");
+        const j = await res.json();
+        state.imgUrl = (j.message && j.message.file_url) || "";
+        paintImgPreview();
+      } catch (err) {
+        notify(err.message || "Gagal upload foto");
+      } finally {
+        state.uploading = false;
+        dz.classList.remove("uploading");
+        _$("mmImgFile").value = "";
+      }
+    }
+    const dzEl = _$("mmDropzone");
+    dzEl.addEventListener("click", (e) => {
+      if (e.target.closest("#mmImgClearBtn") || e.target === _$("mmImgFile")) return;
+      _$("mmImgFile").click();
+    });
+    dzEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); _$("mmImgFile").click(); }
+    });
+    ["dragenter", "dragover"].forEach((ev) => dzEl.addEventListener(ev, (e) => {
+      e.preventDefault(); e.stopPropagation(); dzEl.classList.add("dragover");
+    }));
+    ["dragleave", "drop"].forEach((ev) => dzEl.addEventListener(ev, (e) => {
+      e.preventDefault(); e.stopPropagation(); dzEl.classList.remove("dragover");
+    }));
+    dzEl.addEventListener("drop", (e) => {
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) uploadImageFile(f);
+    });
+    _$("mmImgClearBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      state.imgUrl = "";
+      _$("mmImgFile").value = "";
+      paintImgPreview();
+    });
+    _$("mmImgFile").addEventListener("change", () => {
+      const f = _$("mmImgFile").files && _$("mmImgFile").files[0];
+      if (f) uploadImageFile(f);
+    });
+
+    _$("mmModalCloseBtn").addEventListener("click", closeModal);
+    _$("mmModal").addEventListener("click", (e) => { if (e.target === _$("mmModal")) closeModal(); });
+    _$("mmSaveBtn").addEventListener("click", saveMenu);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && _$("mmModal").classList.contains("open")) closeModal();
+    });
+  }
+
+  window.MenuManager = {
+    init,
+    load: loadCatalog,
+    isLoaded: () => state.loaded,
+    openCreateModal: () => openModal(null)
+  };
+})();
+</script>

@@ -6,7 +6,7 @@ no_cache = 1
 
 def get_context(context):
     if frappe.session.user == "Guest":
-        frappe.local.flags.redirect_location = "/login?redirect-to=/laporan"
+        frappe.local.flags.redirect_location = "/login?redirect-to=/kasir"
         raise frappe.Redirect
 
     context.user_fullname = frappe.utils.get_fullname(frappe.session.user)

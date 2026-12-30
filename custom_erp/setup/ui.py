@@ -50,8 +50,10 @@ def setup_sarimaya_workspace():
         {"label": "Purchase Invoice", "type": "DocType", "link_to": "Purchase Invoice", "color": "Red"},
         {"label": "BOM / Resep", "type": "DocType", "link_to": "BOM", "color": "Grey"},
         {"label": "Mutasi Kas Cabang", "type": "DocType", "link_to": "Branch Cash Mutation", "color": "Teal"},
+        {"label": "QR Meja & Link WA", "type": "DocType", "link_to": "POS QR Channel", "color": "Green"},
+        {"label": "Antrian Order QR", "type": "DocType", "link_to": "POS QR Order", "color": "Orange"},
         {"label": "Owner Dashboard", "type": "URL", "url": "/owner", "color": "Green"},
-        {"label": "Laporan Kas", "type": "URL", "url": "/laporan", "color": "Blue"},
+        {"label": "Laporan Kas", "type": "URL", "url": "/kasir", "color": "Blue"},
     ]
 
     content = [
@@ -82,7 +84,7 @@ def setup_sarimaya_workspace():
 
 
 def setup_desktop_icons():
-    """Create/update /desk Desktop Icon tiles for /owner and /laporan."""
+    """Create/update /desk Desktop Icon tiles for /owner and /kasir."""
     if not frappe.db.exists("DocType", "Desktop Icon"):
         return []
 
@@ -93,13 +95,15 @@ def setup_desktop_icons():
             "icon": "chart",
             "bg_color": "blue",
             "idx": 1,
+            "roles": ["System Manager", "Analytics"],
         },
         {
             "label": "Laporan Kas",
-            "link": "/laporan",
+            "link": "/kasir",
             "icon": "income",
             "bg_color": "gray",
             "idx": 2,
+            "roles": [],
         },
     ]
     saved = []
@@ -119,6 +123,9 @@ def setup_desktop_icons():
         doc.hidden = 0
         doc.standard = 1
         doc.idx = cfg["idx"]
+        doc.roles = []
+        for r in cfg.get("roles") or []:
+            doc.append("roles", {"role": r})
         doc.save(ignore_permissions=True)
         saved.append(doc.name)
     frappe.cache.delete_key("desktop_icons")

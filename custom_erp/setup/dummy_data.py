@@ -645,6 +645,84 @@ def seed_stock_and_preorders():
     return {"status": "ok", **result}
 
 
+def seed_today_stock(target_date=None):
+    """Create today's Stock Entries (Material Receipt + Material Issue) for all stock items across branches."""
+    company = _resolve_company()
+    if not company:
+        return {"status": "skipped", "reason": "No Company found."}
+    branches = _get_branches(company)
+    today_str = str(target_date or datetime.date.today().isoformat())
+    stock_items = frappe.get_all(
+        "Item",
+        filters={"disabled": 0, "is_stock_item": 1, "has_variants": 0},
+        fields=["name", "standard_rate", "valuation_rate"],
+        limit_page_length=40,
+    )
+    if not stock_items:
+        return {"status": "skipped", "reason": "No stock items found."}
+
+    rng = random.Random(20261226)
+    created = 0
+    for branch in branches:
+        wh = branch.get("warehouse")
+        if not wh:
+            continue
+        tag = f"[DUMMY-TODAY-STOCK:{today_str}] {branch['name']}"
+        if frappe.db.exists("Stock Entry", {"posting_date": today_str, "remarks": ["like", f"%{tag}%"], "docstatus": 1}):
+            continue
+
+        receipt_items = []
+        issue_items = []
+        for it in stock_items:
+            rate = float(it.get("valuation_rate") or it.get("standard_rate") or 15000) or 15000.0
+            in_qty = rng.randint(30, 60)
+            out_qty = rng.randint(5, 18)
+            receipt_items.append({
+                "item_code": it["name"],
+                "t_warehouse": wh,
+                "qty": in_qty,
+                "basic_rate": rate,
+                "allow_zero_valuation_rate": 1,
+            })
+            issue_items.append({
+                "item_code": it["name"],
+                "s_warehouse": wh,
+                "qty": out_qty,
+                "allow_zero_valuation_rate": 1,
+            })
+
+        se_in = frappe.get_doc({
+            "doctype": "Stock Entry",
+            "stock_entry_type": "Material Receipt",
+            "company": company,
+            "set_posting_time": 1,
+            "posting_date": today_str,
+            "posting_time": "08:30:00",
+            "remarks": f"{DUMMY_TAG} {tag} Stok Masuk",
+            "items": receipt_items,
+        })
+        se_in.insert(ignore_permissions=True)
+        se_in.submit()
+        created += 1
+
+        se_out = frappe.get_doc({
+            "doctype": "Stock Entry",
+            "stock_entry_type": "Material Issue",
+            "company": company,
+            "set_posting_time": 1,
+            "posting_date": today_str,
+            "posting_time": "11:00:00",
+            "remarks": f"{DUMMY_TAG} {tag} Stok Keluar",
+            "items": issue_items,
+        })
+        se_out.insert(ignore_permissions=True)
+        se_out.submit()
+        created += 1
+
+    frappe.db.commit()
+    return {"status": "ok", "posting_date": today_str, "items": len(stock_items), "stock_entries": created}
+
+
 def cleanup():
     """Cancel and delete all invoices, pre-orders, and stock entries tagged with [DUMMY-OWNER-TEST]."""
     deleted = {"POS Invoice": 0, "Sales Invoice": 0, "Payment Entry": 0, "Sales Order": 0, "Stock Entry": 0}

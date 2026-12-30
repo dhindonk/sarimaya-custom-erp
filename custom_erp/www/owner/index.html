@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" type="image/svg+xml" href="/assets/erpnext/images/erpnext-favicon.svg" />
-  <title>Owner Portal — {{ company }}</title>
+  <title>Owner Portal | {{ company }}</title>
   <style>
     :root {
       --bg-color: #F9F9F9;
@@ -46,6 +46,15 @@
 
     /* App Shell: Fixed Left Sidebar + Main Area */
     .app-shell { display: flex; min-height: 100vh; }
+    body.lock-scroll { height: 100vh; overflow: hidden; }
+    body.lock-scroll .app-shell { height: 100vh; overflow: hidden; }
+    body.lock-scroll .main-area { height: 100vh; overflow: hidden; }
+    body.lock-scroll .content { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: 10px 16px 12px; }
+    body.lock-scroll .page-view.active { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    body.lock-scroll #ksListView { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    body.lock-scroll .card.table-card { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; margin-bottom: 0; }
+    body.lock-scroll .table-card-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 0; }
+    body.lock-scroll .card.table-card .table-wrap { flex: 1 1 auto; min-height: 0; max-height: none; overflow: auto; }
 
     .sidebar {
       position: fixed;
@@ -155,23 +164,27 @@
       min-width: 0;
       display: flex;
       flex-direction: column;
+      transition: margin-left 180ms ease;
     }
+    body.sb-collapsed .sidebar { transform: translateX(-100%); }
+    body.sb-collapsed .main-area { margin-left: 0; }
+    body.sb-collapsed .content { max-width: 1440px; }
 
     .topbar {
       position: sticky;
       top: 0;
       z-index: 40;
-      height: 48px;
+      min-height: 48px;
       background: var(--card-bg);
       border-bottom: 1px solid var(--border-color);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0 20px;
+      padding: 4px 20px;
       gap: 12px;
     }
     .tb-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
-    .tb-menu-btn { display: none; width: 32px; height: 32px; padding: 0; border-color: transparent; background: transparent; }
+    .tb-menu-btn { display: inline-flex; width: 32px; height: 32px; padding: 0; border-color: transparent; background: transparent; }
     .nav-app-launch {
       display: inline-flex;
       align-items: center;
@@ -183,13 +196,34 @@
       flex-shrink: 0;
     }
     .nav-app-launch img { width: 24px; height: 24px; object-fit: contain; display: block; }
-    .crumb { display: flex; align-items: center; gap: 6px; font-size: 13px; min-width: 0; overflow: hidden; }
+    .crumb { display: flex; align-items: center; gap: 4px; font-size: 13px; min-width: 0; overflow: hidden; }
     .crumb .c-muted { color: var(--text-light); white-space: nowrap; }
-    .crumb .c-sep { color: var(--border-strong); }
+    .crumb .c-sep { color: var(--border-strong); padding: 0 2px; }
     .crumb .c-curr { font-weight: 600; color: var(--text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .crumb-link {
+      border: none; background: transparent; padding: 2px 6px; height: 24px;
+      font-size: 13px; font-weight: 500; color: var(--text-light); border-radius: 5px;
+      cursor: pointer; white-space: nowrap;
+    }
+    .crumb-link:hover { background: var(--control-bg); color: var(--text-color); }
     .tb-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .top-export-wrap { position: relative; display: none; }
+    .top-export-wrap.active { display: inline-flex; }
+    .top-export-menu {
+      position: absolute; top: calc(100% + 4px); right: 0; min-width: 176px;
+      background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: var(--radius);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.09); padding: 4px; z-index: 80; display: none;
+    }
+    .top-export-wrap.open .top-export-menu { display: block; }
+    .top-export-item {
+      width: 100%; height: 32px; border: none; background: transparent; padding: 0 10px;
+      border-radius: 6px; justify-content: space-between; font-size: 12.5px; font-weight: 500;
+      color: var(--text-color); text-align: left;
+    }
+    .top-export-item:hover { background: var(--control-bg); }
+    .top-export-ext { font-size: 11px; color: var(--text-light); font-weight: 400; }
 
-    .content { max-width: 1220px; width: 100%; margin: 0 auto; padding: 18px 20px 56px; }
+    .content { max-width: 1220px; width: 100%; margin: 0 auto; padding: 12px 16px 24px; }
     .page-view { display: none; }
     .page-view.active { display: block; }
 
@@ -254,6 +288,24 @@
     }
     .frappe-input:focus { background: var(--card-bg); border-color: var(--border-strong); box-shadow: 0 0 0 2px rgba(23, 23, 23, 0.08); }
 
+    /* Searchable Dropdown, Textarea & Qty Helpers */
+    .frappe-textarea {
+      width: 100%; padding: 8px 10px; background: var(--control-bg);
+      border: 1px solid var(--border-color); border-radius: var(--radius);
+      color: var(--text-color); font: inherit; font-size: 13px; min-height: 62px;
+      resize: vertical; line-height: 1.4; outline: none;
+    }
+    .frappe-textarea:focus { background: var(--card-bg); border-color: var(--border-strong); box-shadow: 0 0 0 2px rgba(23, 23, 23, 0.08); }
+    .fs-search-wrap { padding: 4px; border-bottom: 1px solid var(--border-color); margin-bottom: 4px; }
+    .fs-search {
+      width: 100%; height: 30px; padding: 0 8px; background: var(--control-bg);
+      border: 1px solid transparent; border-radius: 6px; font-size: 12.5px; color: var(--text-color); outline: none;
+    }
+    .fs-search:focus { background: var(--card-bg); border-color: var(--border-strong); }
+    .fs-list { max-height: 220px; overflow-y: auto; }
+    .fs-item-sub { font-size: 11px; color: var(--text-light); font-weight: 400; margin-top: 1px; }
+    .fs-empty { padding: 12px 8px; font-size: 12px; color: var(--text-light); text-align: center; }
+
     /* Inline NextERP Page Filter Bar */
     .local-toolbar {
       display: flex;
@@ -264,8 +316,9 @@
       background: var(--card-bg);
       border: 1px solid var(--border-color);
       border-radius: var(--radius);
-      padding: 10px 12px;
-      margin-bottom: 14px;
+      padding: 7px 10px;
+      margin-bottom: 8px;
+      flex-shrink: 0;
     }
     .lt-left { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1 1 320px; }
     .lt-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -505,13 +558,39 @@
     .tt-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
     .tt-total { margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.14); font-weight: 600; display: flex; justify-content: space-between; }
 
-    /* Tables */
-    .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border-color); vertical-align: middle; transition: background-color 120ms ease; }
-    th { font-size: 11px; font-weight: 600; color: var(--text-light); white-space: nowrap; }
+    /* Tables (Frappe v16 List View style + sticky header & total footer) */
+    .table-wrap { overflow: auto; scrollbar-width: thin; scrollbar-color: #D4D4D4 transparent; }
+    .table-wrap::-webkit-scrollbar { width: 6px; height: 6px; }
+    .table-wrap::-webkit-scrollbar-track { background: transparent; }
+    .table-wrap::-webkit-scrollbar-thumb { background: #D4D4D4; border-radius: 999px; }
+    .table-wrap::-webkit-scrollbar-thumb:hover { background: #A3A3A3; }
+    .modal .table-wrap { min-height: 0; max-height: 46vh; }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border-color); vertical-align: middle; color: var(--text-color); transition: background-color 120ms ease; }
+    th:first-child, td:first-child { padding-left: 14px; }
+    th:last-child, td:last-child { padding-right: 14px; }
+    th { font-size: 12px; font-weight: 500; color: var(--text-muted); white-space: nowrap; }
+    thead th {
+      position: sticky;
+      top: 0;
+      z-index: 6;
+      background: #F8F8F8;
+      border-bottom: none;
+      box-shadow: inset 0 -1px 0 var(--border-strong);
+    }
     td.num, th.num { text-align: right; }
-    tfoot td, tr.total-row td { font-weight: 600; background: #FAFAFA; border-top: 1px solid var(--border-strong); border-bottom: none; }
+    tfoot td, tr.total-row td {
+      position: sticky;
+      bottom: 0;
+      z-index: 6;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text-color);
+      background: #F9F9F9;
+      border-top: none;
+      border-bottom: none;
+      box-shadow: inset 0 1px 0 var(--border-strong);
+    }
     tr.clickable { cursor: pointer; }
     tr.clickable:hover td { background: #FAFAFA; }
     td.chev-col, th.chev-col { width: 24px; padding-left: 2px; padding-right: 6px; text-align: right; }
@@ -546,14 +625,15 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      padding: 12px 14px;
+      gap: 8px;
+      padding: 8px 12px;
       border-bottom: 1px solid var(--border-color);
+      flex-shrink: 0;
     }
     .tt-left { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1 1 240px; }
     .tt-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-    .table-card-body { min-height: 300px; padding: 0 14px; }
-    .table-card-body .table-wrap { min-height: 300px; }
+    .table-card-body { min-height: 180px; padding: 0; }
+    .table-card-body .table-wrap { min-height: 180px; }
     .pagination-bar {
       position: sticky;
       bottom: 0;
@@ -879,6 +959,91 @@
       box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
     }
 
+    /* Search-Suggest Multi-Item Picker */
+    .isg-wrap { position: relative; }
+    .isg-input-wrap { position: relative; display: flex; align-items: center; }
+    .isg-input {
+      width: 100%; height: 34px; padding: 0 30px 0 10px; background: var(--card-bg);
+      border: 1px solid var(--border-color); border-radius: var(--radius); color: var(--text-color); font-size: 13px;
+    }
+    .isg-input:focus { border-color: var(--text-color); outline: none; }
+    .isg-clear {
+      position: absolute; right: 6px; width: 22px; height: 22px; padding: 0; border: none;
+      background: transparent; color: var(--text-light); border-radius: 4px; display: none;
+      align-items: center; justify-content: center; cursor: pointer; font-size: 14px;
+    }
+    .isg-clear.show { display: inline-flex; }
+    .isg-clear:hover { background: var(--control-bg); color: var(--text-color); }
+    .isg-menu {
+      position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 60;
+      background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: var(--radius);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.12); display: none; flex-direction: column; overflow: hidden;
+    }
+    .isg-menu.open { display: flex; }
+    .isg-list { max-height: 240px; overflow-y: auto; padding: 4px; }
+    .isg-opt {
+      display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 6px;
+      cursor: pointer; user-select: none; transition: background 100ms ease;
+    }
+    .isg-opt:hover, .isg-opt.active { background: var(--control-bg); }
+    .isg-opt.selected { background: var(--control-bg); }
+    .isg-opt.selected .isg-opt-lbl { font-weight: 600; }
+    .isg-opt input[type="checkbox"] {
+      -webkit-appearance: none; appearance: none;
+      width: 16px; height: 16px; margin: 0; flex-shrink: 0;
+      border-radius: 4.5px; border: 1.5px solid #D4D4D4; background: #FFFFFF;
+      cursor: pointer; background-repeat: no-repeat; background-position: center; background-size: 11px 11px;
+      transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+    }
+    .isg-opt input[type="checkbox"]:checked {
+      background-color: #171717; border-color: #171717;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23ffffff' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5 6.5 11.5 12.5 4.5'/%3E%3C/svg%3E");
+    }
+    .isg-opt-body { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+    .isg-opt-lbl { font-size: 13px; font-weight: 500; color: var(--text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .isg-opt-sub { font-size: 11.5px; color: var(--text-light); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .isg-empty { padding: 14px 10px; text-align: center; font-size: 12.5px; color: var(--text-light); }
+    .isg-foot {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 6px 8px; border-top: 1px solid var(--border-color); background: var(--bg-color); font-size: 12px;
+    }
+    .isg-foot-btn {
+      height: 26px; padding: 0 9px; font-size: 11.5px; font-weight: 500; border-radius: 6px;
+      border: 1px solid var(--border-color); background: var(--card-bg); color: var(--text-color); cursor: pointer;
+    }
+    .isg-foot-btn:hover { background: var(--control-bg); }
+    .isg-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+    .isg-chip {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 6px 2px 8px;
+      border-radius: 6px; background: var(--card-bg); border: 1px solid var(--border-strong);
+      font-size: 12px; color: var(--text-color); max-width: 240px;
+    }
+    .isg-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .isg-chip button {
+      border: none; background: transparent; color: var(--text-light); padding: 0 2px;
+      height: 18px; font-size: 13px; cursor: pointer; line-height: 1;
+    }
+    .isg-chip button:hover { color: var(--down); }
+    .isg-chip-clear {
+      border: none; background: transparent; color: var(--text-light); font-size: 11.5px;
+      padding: 2px 6px; height: auto; cursor: pointer; text-decoration: underline;
+    }
+    .isg-chip-clear:hover { color: var(--text-color); }
+    .ks-item-add-box {
+      background: var(--bg-color); border: 1px solid var(--border-color); border-radius: var(--radius);
+      padding: 12px; margin-bottom: 14px; display: grid; gap: 10px;
+    }
+    .ks-item-add-box .frappe-input, .ks-item-add-box .frappe-textarea { background: var(--card-bg); border-color: var(--border-strong); }
+    .ks-item-add-box .frappe-input:focus, .ks-item-add-box .frappe-textarea:focus { border-color: var(--text-color); }
+    .row-del-btn {
+      width: 28px; height: 28px; padding: 0; border: none; border-radius: 6px;
+      background: transparent; color: var(--text-light); display: inline-flex;
+      align-items: center; justify-content: center; cursor: pointer;
+    }
+    .row-del-btn:hover { background: var(--down-bg); color: var(--down); }
+    @keyframes rowFlash { 0% { background: #EFEFEF; } 100% { background: transparent; } }
+    tr.row-flash { animation: rowFlash 700ms ease-out; }
+
     @media (max-width: 900px) {
       .sidebar { transform: translateX(-100%); }
       .sidebar.open { transform: translateX(0); box-shadow: 4px 0 24px rgba(0, 0, 0, 0.12); }
@@ -891,7 +1056,7 @@
       .ep-dual { grid-template-columns: 1fr; }
     }
     @media (max-width: 640px) {
-      .topbar { padding: 0 12px; }
+      .topbar { padding: 4px 12px; }
       .content { padding: 14px 12px 48px; }
       .modal-backdrop { padding: 0; align-items: flex-end; }
       .modal, .modal-dialog { width: 100%; max-height: 92vh; border-radius: 14px 14px 0 0; }
@@ -916,6 +1081,8 @@
         <button type="button" class="sb-item" data-page="preorder" data-group="Penjualan" data-title="Pre-Order & Tagihan"></button>
         <div class="sb-group">Inventori</div>
         <button type="button" class="sb-item" data-page="bahan-baku" data-group="Inventori" data-title="Bahan Baku & Stok"></button>
+        <button type="button" class="sb-item" data-page="kirim-stok" data-group="Inventori" data-title="Kirim Stok"></button>
+        <button type="button" class="sb-item" data-page="menu" data-group="Inventori" data-title="Menu POS"></button>
         <div class="sb-group">Keuangan</div>
         <button type="button" class="sb-item" data-page="kas" data-group="Keuangan" data-title="Kas & Mutasi"></button>
       </nav>
@@ -937,7 +1104,19 @@
           </div>
         </div>
         <div class="tb-actions">
-          <button class="primary" id="refreshBtn" type="button"></button>
+          <button id="refreshBtn" type="button" title="Refresh"></button>
+          <button id="exportBtn" type="button" style="display:none;"></button>
+          <div class="top-export-wrap" id="topExportWrap">
+            <button type="button" id="topExportTrigger"></button>
+            <div class="top-export-menu" id="topExportMenu">
+              <button type="button" class="top-export-item" id="topExportPdfBtn"><span>Export PDF</span><span class="top-export-ext">.pdf</span></button>
+              <button type="button" class="top-export-item" id="topExportExcelBtn"><span>Export Excel</span><span class="top-export-ext">.xlsx</span></button>
+            </div>
+          </div>
+          <button type="button" class="primary" id="topKsCreateBtn" style="display:none;"></button>
+          <button type="button" id="topKsBackBtn" style="display:none;"></button>
+          <button type="button" class="primary" id="topKsSaveBtn" style="display:none;"></button>
+          <button type="button" class="primary" id="topMenuCreateBtn" style="display:none;"></button>
         </div>
       </header>
 
@@ -946,11 +1125,6 @@
 
         <!-- PAGE 1: RINGKASAN -->
         <section id="page-ringkasan" class="page-view active">
-          <div class="page-title-row">
-            <h1>Ringkasan</h1>
-            <div class="sub" id="ringkasanRangeLabel">Periode: Memuat...</div>
-          </div>
-
           <div class="local-toolbar">
             <div class="lt-left">
               <div class="dd-slot" id="rPeriodSlot"></div>
@@ -959,7 +1133,7 @@
               <button type="button" class="icon-btn" id="rResetBtn" title="Reset Filter" aria-label="Reset Filter"></button>
             </div>
             <div class="lt-right">
-              <button id="exportBtn" type="button"></button>
+              <span class="kpi-sub" id="ringkasanRangeLabel">Periode: Memuat...</span>
             </div>
           </div>
 
@@ -1027,11 +1201,6 @@
 
         <!-- PAGE 2: QTY PRODUK -->
         <section id="page-produk" class="page-view">
-          <div class="page-title-row">
-            <h1>Qty Produk</h1>
-            <div class="sub" id="prodRangeLabel">Periode: -</div>
-          </div>
-
           <div class="local-toolbar">
             <div class="lt-left">
               <div class="dd-slot" id="pPeriodSlot"></div>
@@ -1041,8 +1210,7 @@
               <button type="button" class="icon-btn" id="pResetBtn" title="Reset Filter" aria-label="Reset Filter"></button>
             </div>
             <div class="lt-right">
-              <button type="button" id="productPdfBtn">PDF</button>
-              <button type="button" id="productExcelBtn">Excel</button>
+              <span class="kpi-sub" id="prodRangeLabel">Periode: -</span>
             </div>
           </div>
 
@@ -1071,11 +1239,6 @@
 
         <!-- PAGE 3: RIWAYAT TRANSAKSI -->
         <section id="page-transaksi" class="page-view">
-          <div class="page-title-row">
-            <h1>Riwayat Transaksi</h1>
-            <div class="sub" id="txRangeLabel">Periode: -</div>
-          </div>
-
           <div class="local-toolbar">
             <div class="lt-left">
               <div class="dd-slot" id="tPeriodSlot"></div>
@@ -1083,6 +1246,9 @@
               <div class="dd-slot" id="tBranchSlot"></div>
               <div class="dd-slot" id="tChannelSlot"></div>
               <button type="button" class="icon-btn" id="tResetBtn" title="Reset Filter" aria-label="Reset Filter"></button>
+            </div>
+            <div class="lt-right">
+              <span class="kpi-sub" id="txRangeLabel">Periode: -</span>
             </div>
           </div>
 
@@ -1179,11 +1345,6 @@
 
         <!-- PAGE 5: BAHAN BAKU & STOK -->
         <section id="page-bahan-baku" class="page-view">
-          <div class="page-title-row">
-            <h1>Bahan Baku &amp; Stok</h1>
-            <div class="sub" id="rmRangeLabel">Periode: -</div>
-          </div>
-
           <div class="local-toolbar">
             <div class="lt-left">
               <div class="dd-slot" id="rmPeriodSlot"></div>
@@ -1192,12 +1353,9 @@
               <button type="button" class="icon-btn" id="rmResetBtn" title="Reset Filter" aria-label="Reset Filter"></button>
             </div>
             <div class="lt-right">
-              <button type="button" id="rmPdfBtn">PDF</button>
-              <button type="button" id="rmExcelBtn">Excel</button>
+              <span class="kpi-sub" id="rmRangeLabel">Periode: -</span>
             </div>
           </div>
-
-          <div class="grid-3" id="rmSummaryGrid"></div>
 
           <div class="card table-card">
             <div class="table-toolbar">
@@ -1216,6 +1374,105 @@
               <div class="table-wrap" id="rmTableWrap"><div class="empty">Memuat bahan baku...</div></div>
             </div>
           </div>
+        </section>
+
+        <!-- PAGE 5B: KIRIM STOK (LIST-FIRST + CREATE SUB-VIEW) -->
+        <section id="page-kirim-stok" class="page-view">
+          <!-- LIST VIEW -->
+          <div id="ksListView">
+            <div class="local-toolbar">
+              <div class="lt-left">
+                <div class="dd-slot" id="ksfPeriodSlot"></div>
+                <div class="dd-slot" id="ksfPurposeSlot"></div>
+                <div class="dd-slot" id="ksfStatusSlot"></div>
+                <div class="dd-slot" id="ksfWhSlot"></div>
+                <button type="button" class="icon-btn" id="ksfResetBtn" title="Reset Filter" aria-label="Reset Filter"></button>
+              </div>
+            </div>
+
+            <div class="card table-card">
+              <div class="table-toolbar">
+                <div class="tt-left">
+                  <div class="search-box">
+                    <span class="sb-icon" id="ksfSearchIcon"></span>
+                    <input type="search" id="ksfSearch" placeholder="Cari no. dokumen, gudang, item..." />
+                    <button type="button" class="search-clear" id="ksfSearchClear" aria-label="Hapus pencarian"></button>
+                  </div>
+                </div>
+                <div class="tt-right">
+                  <span class="status-tag status-draft" id="ksDraftBadge" style="display:none;"></span>
+                  <span class="kpi-sub" id="ksHistCount">0 dokumen</span>
+                </div>
+              </div>
+              <div class="table-card-body">
+                <div class="table-wrap" id="ksHistWrap"><div class="empty">Memuat riwayat...</div></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- CREATE SUB-VIEW -->
+          <div id="ksCreateView" style="display:none;">
+            <div class="card">
+              <div class="card-head">
+                <h2>Informasi Pengiriman</h2>
+                <span class="kpi-sub" id="ksItemLoadState"></span>
+              </div>
+              <div class="form-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:12px;">
+                <div style="display:grid;gap:5px;">
+                  <label class="kpi-sub" style="font-weight:500;">Jenis Pengiriman *</label>
+                  <div id="ksPurposeSlot"></div>
+                </div>
+                <div id="ksFromRow" style="display:none;gap:5px;">
+                  <label class="kpi-sub" style="font-weight:500;">Dari Warehouse *</label>
+                  <div id="ksFromSlot"></div>
+                </div>
+                <div style="display:grid;gap:5px;">
+                  <label class="kpi-sub" style="font-weight:500;">Warehouse Tujuan *</label>
+                  <div id="ksToSlot"></div>
+                </div>
+              </div>
+              <div style="display:grid;gap:5px;">
+                <label class="kpi-sub" style="font-weight:500;">Catatan Kurir</label>
+                <textarea rows="2" class="frappe-textarea" id="ksCourierNote" placeholder="Tulis instruksi pengiriman, jam berangkat, atau catatan untuk penerima..."></textarea>
+              </div>
+            </div>
+
+            <div class="card" id="ksDaftarItemCard">
+              <div class="card-head" style="flex-wrap:wrap;gap:8px;">
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <h2>Daftar Item</h2>
+                  <span class="kpi-sub" id="ksDraftCount">0 item</span>
+                </div>
+              </div>
+              <div class="ks-item-add-box">
+                <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
+                  <div style="flex:1 1 280px;display:grid;gap:5px;">
+                    <label class="kpi-sub" style="font-weight:500;">Pilih Menu / Bahan Baku</label>
+                    <div id="ksItemPickerSlot"></div>
+                  </div>
+                  <div style="flex:0 1 120px;display:grid;gap:5px;">
+                    <label class="kpi-sub" style="font-weight:500;">Qty</label>
+                    <input type="text" inputmode="decimal" class="frappe-input num" id="ksQtyInput" placeholder="0" style="text-align:right;border-radius:var(--radius);" />
+                  </div>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
+                  <div style="flex:1 1 320px;display:grid;gap:5px;">
+                    <label class="kpi-sub" style="font-weight:500;">Catatan Item</label>
+                    <textarea rows="2" class="frappe-textarea" id="ksItemNoteInput" placeholder="Opsional: kondisi barang, kemasan, atau keterangan tambahan..."></textarea>
+                  </div>
+                  <button type="button" id="ksAddBtn">+ Tambah Item</button>
+                </div>
+              </div>
+              <div class="table-wrap" id="ksDraftItemsWrap">
+                <div class="empty">Belum ada item ditambahkan.</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PAGE 5C: MENU POS -->
+        <section id="page-menu" class="page-view">
+          {% include "custom_erp/templates/includes/menu_manager.html" %}
         </section>
 
         <!-- PAGE 6: KAS & MUTASI -->
@@ -1238,7 +1495,7 @@
               <button type="button" class="icon-btn" id="kResetBtn" title="Reset Filter" aria-label="Reset Filter"></button>
             </div>
             <div class="lt-right">
-              <a class="sb-desk" style="padding:0 10px;height:32px;" href="/laporan">Halaman Kasir</a>
+              <a class="sb-desk" style="padding:0 10px;height:32px;" href="/kasir">Portal Kasir</a>
               <button type="button" class="primary" id="addCashMutationBtn">Catat Mutasi</button>
             </div>
           </div>
@@ -1267,6 +1524,20 @@
         <button class="modal-close" id="modalCloseBtn" type="button" aria-label="Tutup"></button>
       </div>
       <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="confirmModal" style="z-index:140;" role="dialog" aria-modal="true">
+    <div class="modal modal-dialog" style="max-width:400px;">
+      <div class="modal-head modal-header">
+        <h3 id="confirmTitle">Konfirmasi</h3>
+        <button class="modal-close" id="confirmCloseBtn" type="button" aria-label="Tutup"></button>
+      </div>
+      <div class="modal-body" id="confirmMessage" style="font-size:13px;color:var(--text-muted);line-height:1.5;"></div>
+      <div class="export-footer" style="margin-top:0;padding:12px 18px;background:#FBFBFB;">
+        <button type="button" id="confirmCancelBtn">Batal</button>
+        <button type="button" class="primary" id="confirmOkBtn">Ya</button>
+      </div>
     </div>
   </div>
 
@@ -1303,6 +1574,7 @@
       { value: "ShopeeFood", label: "ShopeeFood" }
     ];
 
+    const BRANCHES_META = {{ branches | tojson }};
     const BRANCHES = [
       { value: "all", label: "Semua Cabang" }{% for b in branches %},
       { value: {{ b.name | tojson }}, label: {{ b.name | tojson }} }{% endfor %}
@@ -1332,13 +1604,19 @@
       "external-link": '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
       "loader": '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
       "menu": '<line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/>',
+      "plus": '<path d="M12 5v14M5 12h14"/>',
+      "arrow-left": '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+      "panel-left": '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>',
+      "truck": '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
+      "utensils": '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>',
       "layout-dashboard": '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
       "package": '<path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
       "receipt": '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>',
       "calendar-clock": '<path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h5"/><circle cx="16" cy="16" r="6"/><path d="M16 14v2l1 1"/>',
       "layers": '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
       "wallet": '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
-      "copy": '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>'
+      "copy": '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+      "trash-2": '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>'
     };
 
     const SIDEBAR_ICONS = {
@@ -1347,6 +1625,8 @@
       transaksi: "receipt",
       preorder: "calendar-clock",
       "bahan-baku": "layers",
+      "kirim-stok": "truck",
+      menu: "utensils",
       kas: "wallet"
     };
 
@@ -1540,9 +1820,25 @@
       }
     });
 
+    const UI_CACHE_TTL = 24 * 60 * 60 * 1000;
+    function uiCacheGet(key, fallback) {
+      try {
+        const raw = localStorage.getItem("sarimaya_ui:" + key);
+        if (!raw) return fallback;
+        const obj = JSON.parse(raw);
+        if (!obj || Date.now() > obj.exp) { localStorage.removeItem("sarimaya_ui:" + key); return fallback; }
+        return obj.v;
+      } catch { return fallback; }
+    }
+    function uiCacheSet(key, v) {
+      try { localStorage.setItem("sarimaya_ui:" + key, JSON.stringify({ v, exp: Date.now() + UI_CACHE_TTL })); } catch {}
+    }
+
     function createDropdown(mountEl, options, initialValue, onChange) {
-      let current = initialValue;
       let opts = options;
+      const cacheKey = (mountEl && mountEl.id) ? (location.pathname + ":" + mountEl.id) : "";
+      const cached = cacheKey ? uiCacheGet(cacheKey, undefined) : undefined;
+      let current = (cached !== undefined && opts.some((o) => o.value === cached)) ? cached : initialValue;
       const root = document.createElement("div");
       root.className = "frappe-select";
       root.innerHTML = `
@@ -1588,6 +1884,7 @@
         setOpen(false);
         if (val !== current) {
           current = val;
+          if (cacheKey) uiCacheSet(cacheKey, val);
           renderMenu();
           onChange(val);
         }
@@ -1597,7 +1894,7 @@
       return {
         get value() { return current; },
         get label() { return (opts.find((o) => o.value === current) || {}).label || current; },
-        setValue(val) { current = val; renderMenu(); },
+        setValue(val) { current = val; if (cacheKey) uiCacheSet(cacheKey, val); renderMenu(); },
         setOptions(newOpts, newVal) {
           opts = newOpts;
           if (newVal !== undefined) current = newVal;
@@ -1800,8 +2097,13 @@
       btn.innerHTML = `${svgIcon(icon, 15)} <span>${esc(btn.dataset.title)}</span>`;
     });
     $("deskLink").innerHTML = `Buka Desk ${svgIcon("external-link", 13)}`;
-    $("mobileMenuBtn").innerHTML = svgIcon("menu", 18);
-    $("exportBtn").innerHTML = `${svgIcon("download", 14)} Export Laporan`;
+    $("mobileMenuBtn").innerHTML = svgIcon("panel-left", 16);
+    $("exportBtn").innerHTML = `${svgIcon("download", 14)} Export`;
+    $("topExportTrigger").innerHTML = `${svgIcon("download", 14)} Export ${svgIcon("chevron-down", 13)}`;
+    $("topKsCreateBtn").innerHTML = `${svgIcon("plus", 14)} Buat Pengiriman`;
+    $("topKsBackBtn").innerHTML = `${svgIcon("arrow-left", 14)} Kembali`;
+    $("topKsSaveBtn").innerHTML = `Simpan Draft`;
+    $("topMenuCreateBtn").innerHTML = `${svgIcon("plus", 14)} Tambah Menu`;
     $("refreshBtn").innerHTML = `${svgIcon("refresh-cw", 14)} Refresh`;
     $("modalCloseBtn").innerHTML = svgIcon("x", 16);
     ["rResetBtn", "pResetBtn", "tResetBtn", "poResetBtn", "rmResetBtn", "kResetBtn"].forEach((id) => { $(id).innerHTML = svgIcon("x", 15); });
@@ -1817,6 +2119,7 @@
       transaksi: { loading: false, loaded: false, rows: [], page: 1, pageSize: 20, total: 0, hasMore: false },
       preorder: { loading: false, loaded: false, view: "orders", rows: [], page: 1, pageSize: 20, total: 0, hasMore: false, summary: {}, menuRecap: [] },
       bahanBaku: { loading: false, loaded: false, data: null },
+      kirimStok: { loading: false, loaded: false, catalog: [], draftItems: [], rows: [] },
       kas: { loading: false, loaded: false, rows: [] }
     };
 
@@ -1900,6 +2203,9 @@
       syncProdSortDir();
       renderProduk();
     });
+    state.produk.sortBy = prodSortDD.value;
+    state.produk.sortDir = uiCacheGet("owner:productSortDir", "desc");
+    $("cashOnlyToggle").checked = Boolean(uiCacheGet("owner:cashOnly", true));
 
     function syncProdSortDir() {
       const isDesc = state.produk.sortDir === "desc";
@@ -1915,35 +2221,79 @@
       $("sidebar").classList.remove("open");
       $("sbBackdrop").classList.remove("open");
     }
+    if (window.innerWidth > 900 && localStorage.getItem("sb_collapsed") === "1") {
+      document.body.classList.add("sb-collapsed");
+    }
     $("mobileMenuBtn").addEventListener("click", () => {
-      $("sidebar").classList.toggle("open");
-      $("sbBackdrop").classList.toggle("open");
+      if (window.innerWidth > 900) {
+        const collapsed = document.body.classList.toggle("sb-collapsed");
+        try { localStorage.setItem("sb_collapsed", collapsed ? "1" : "0"); } catch {}
+      } else {
+        $("sidebar").classList.toggle("open");
+        $("sbBackdrop").classList.toggle("open");
+      }
     });
     $("sbBackdrop").addEventListener("click", closeMobileSidebar);
+
+    function syncOwnerTopbar() {
+      const p = state.activePage;
+      const inKsCreate = p === "kirim-stok" && typeof ksMode !== "undefined" && ksMode === "create";
+      const lock = p === "produk" || p === "transaksi" || p === "bahan-baku" || p === "menu" || (p === "kirim-stok" && !inKsCreate);
+      document.body.classList.toggle("lock-scroll", lock);
+
+      $("exportBtn").style.display = p === "ringkasan" ? "inline-flex" : "none";
+      const expWrap = $("topExportWrap");
+      expWrap.classList.toggle("active", p === "produk" || p === "bahan-baku");
+      expWrap.classList.remove("open");
+      $("topKsCreateBtn").style.display = (p === "kirim-stok" && !inKsCreate) ? "inline-flex" : "none";
+      $("topKsBackBtn").style.display = inKsCreate ? "inline-flex" : "none";
+      $("topKsSaveBtn").style.display = inKsCreate ? "inline-flex" : "none";
+      $("topMenuCreateBtn").style.display = p === "menu" ? "inline-flex" : "none";
+
+      let group = "", title = "Ringkasan";
+      document.querySelectorAll("#sidebarNav .sb-item").forEach((btn) => {
+        if (btn.dataset.page === p) { group = btn.dataset.group || ""; title = btn.dataset.title || p; }
+      });
+      const homeLink = `<button type="button" class="crumb-link" data-nav-page="ringkasan">Home</button>`;
+      if (inKsCreate) {
+        $("topBreadcrumb").innerHTML = `${homeLink}<span class="c-sep">/</span><span class="c-muted">Inventori</span><span class="c-sep">/</span><button type="button" class="crumb-link" data-nav-ks="list">Kirim Stok</button><span class="c-sep">/</span><span class="c-curr">Buat Pengiriman</span>`;
+      } else if (group) {
+        $("topBreadcrumb").innerHTML = `${homeLink}<span class="c-sep">/</span><span class="c-muted">${esc(group)}</span><span class="c-sep">/</span><span class="c-curr">${esc(title)}</span>`;
+      } else {
+        $("topBreadcrumb").innerHTML = `${homeLink}<span class="c-sep">/</span><span class="c-curr">${esc(title)}</span>`;
+      }
+    }
+    $("topBreadcrumb").addEventListener("click", (e) => {
+      const pBtn = e.target.closest("[data-nav-page]");
+      if (pBtn) { navigateTo(pBtn.dataset.navPage); return; }
+      const ksBtn = e.target.closest("[data-nav-ks]");
+      if (ksBtn && typeof setKsMode === "function") setKsMode(ksBtn.dataset.navKs);
+    });
 
     function navigateTo(page) {
       state.activePage = page;
       showError("");
       closeMobileSidebar();
 
-      let group = "", title = "Ringkasan";
       document.querySelectorAll("#sidebarNav .sb-item").forEach((btn) => {
-        const active = btn.dataset.page === page;
-        btn.classList.toggle("active", active);
-        if (active) { group = btn.dataset.group || ""; title = btn.dataset.title || page; }
+        btn.classList.toggle("active", btn.dataset.page === page);
       });
       document.querySelectorAll(".page-view").forEach((p) => p.classList.toggle("active", p.id === `page-${page}`));
-
-      $("topBreadcrumb").innerHTML = group
-        ? `<span class="c-muted">Home</span><span class="c-sep">/</span><span class="c-muted">${esc(group)}</span><span class="c-sep">/</span><span class="c-curr">${esc(title)}</span>`
-        : `<span class="c-muted">Home</span><span class="c-sep">/</span><span class="c-curr">${esc(title)}</span>`;
 
       if (page === "ringkasan" && !state.ringkasan.loaded) loadRingkasan();
       if (page === "produk" && !state.produk.loaded) loadProduk();
       if (page === "transaksi" && !state.transaksi.loaded) loadTransaksi(true);
       if (page === "preorder" && !state.preorder.loaded) loadPreorders(true);
       if (page === "bahan-baku" && !state.bahanBaku.loaded) loadBahanBaku();
+      if (page === "kirim-stok") {
+        setKsMode("list");
+        if (!state.kirimStok.loaded) loadKirimStok();
+      }
+      if (page === "menu" && window.MenuManager && !window.MenuManager.isLoaded()) {
+        window.MenuManager.load();
+      }
       if (page === "kas" && !state.kas.loaded) loadKas();
+      syncOwnerTopbar();
     }
 
     document.querySelectorAll("#sidebarNav .sb-item").forEach((btn) => {
@@ -2189,7 +2539,35 @@
               const br = tr.dataset.branch;
               if (!br) return;
               fRingkasan.branchDD.setValue(br);
-              loadRingkasan();
+              popovers.add((open) => { if (!open) $("topExportWrap").classList.remove("open"); });
+    $("topExportTrigger").addEventListener("click", (e) => {
+      e.stopPropagation();
+      const wrap = $("topExportWrap");
+      const willOpen = !wrap.classList.contains("open");
+      popovers.forEach((fn) => fn(false));
+      if (willOpen) wrap.classList.add("open");
+    });
+    $("topExportPdfBtn").addEventListener("click", () => {
+      $("topExportWrap").classList.remove("open");
+      const trig = $("topExportTrigger");
+      if (state.activePage === "produk") downloadFile(`/api/method/export_product_sales_pdf?${fProduk.getParams().toString()}`, "Qty_Produk.pdf", trig).catch((e) => showError(e.message));
+      else if (state.activePage === "bahan-baku") downloadFile(`/api/method/export_raw_material_pdf?${fBahan.getParams().toString()}`, "Bahan_Baku.pdf", trig).catch((e) => showError(e.message));
+    });
+    $("topExportExcelBtn").addEventListener("click", () => {
+      $("topExportWrap").classList.remove("open");
+      const trig = $("topExportTrigger");
+      if (state.activePage === "produk") downloadFile(`/api/method/export_product_sales_excel?${fProduk.getParams().toString()}`, "Qty_Produk.xlsx", trig).catch((e) => showError(e.message));
+      else if (state.activePage === "bahan-baku") downloadFile(`/api/method/export_raw_material_excel?${fBahan.getParams().toString()}`, "Bahan_Baku.xlsx", trig).catch((e) => showError(e.message));
+    });
+
+    $("topMenuCreateBtn").addEventListener("click", () => {
+      if (window.MenuManager) window.MenuManager.openCreateModal();
+    });
+    if (window.MenuManager) {
+      window.MenuManager.init({ csrfToken: CSRF_TOKEN, branches: BRANCHES_META, toast: showToast });
+    }
+    syncOwnerTopbar();
+    loadRingkasan();
             });
           });
         }
@@ -2762,19 +3140,14 @@
     function renderBahanBaku() {
       const wrap = $("rmTableWrap");
       const data = state.bahanBaku.data || {};
-      const sum = data.summary || {};
       const all = data.rows || [];
-
-      $("rmSummaryGrid").innerHTML = `
-        <div class="card"><div class="kpi-label">Jenis Bahan</div><div class="kpi-val num">${fmtNum(sum.total_materials || 0)}</div><div class="kpi-sub">Item bahan tercatat</div></div>
-        <div class="card"><div class="kpi-label">Total Stok Keluar</div><div class="kpi-val num">${fmtNum(sum.total_qty_used || 0)}</div><div class="kpi-sub">Akumulasi pemakaian</div></div>
-        <div class="card"><div class="kpi-label">Total Menu Terjual</div><div class="kpi-val num">${fmtNum(sum.total_menus_sold || 0)}</div><div class="kpi-sub">Menu penyumbang</div></div>`;
 
       const q = $("rmSearch").value.trim().toLowerCase();
       $("rmSearchClear").classList.toggle("visible", q.length > 0);
       const filtered = all.filter((m) => !q ||
         String(m.item_name || "").toLowerCase().includes(q) ||
-        String(m.item_code || "").toLowerCase().includes(q)
+        String(m.item_code || "").toLowerCase().includes(q) ||
+        String(m.notes || "").toLowerCase().includes(q)
       );
 
       $("rmCountLabel").textContent = `${fmtNum(filtered.length)} bahan`;
@@ -2783,61 +3156,75 @@
         return;
       }
 
-      const branches = Array.isArray(data.branches) ? data.branches : [];
-      const showBranches = branches.length > 0;
+      const totOpening = filtered.reduce((acc, m) => acc + Number(m.opening_stock ?? 0), 0);
       const totIn = filtered.reduce((acc, m) => acc + Number(m.stock_in ?? 0), 0);
       const totOut = filtered.reduce((acc, m) => acc + Number(m.stock_out ?? m.qty_used ?? 0), 0);
-      const totStock = filtered.reduce((acc, m) => acc + Number(m.current_stock ?? 0), 0);
-      const branchOutTotals = {};
-      branches.forEach((b) => {
-        branchOutTotals[b.pos_profile] = filtered.reduce((acc, m) => acc + Number((m.branch_out && m.branch_out[b.pos_profile]) ?? 0), 0);
-      });
+      const totSystem = filtered.reduce((acc, m) => acc + Number(m.system_stock ?? m.current_stock ?? 0), 0);
+      const anyReal = filtered.some((m) => Boolean(m.has_real_stock));
+      const totReal = filtered.reduce((acc, m) => acc + (m.has_real_stock ? Number(m.real_stock ?? 0) : 0), 0);
+      const totVar = filtered.reduce((acc, m) => acc + (m.has_real_stock ? Number(m.variance ?? 0) : 0), 0);
+      const totDmg = filtered.reduce((acc, m) => acc + Number(m.damaged_qty ?? 0), 0);
+      const totWaste = filtered.reduce((acc, m) => acc + Number(m.wasted_qty ?? 0), 0);
+
+      const fmtVariance = (v) => {
+        if (v > 0) return `${fmtNum(v)} <span style="font-size:11px;font-weight:500;">(Kurang)</span>`;
+        if (v < 0) return `${fmtNum(Math.abs(v))} <span style="font-size:11px;font-weight:500;">(Lebih)</span>`;
+        return "0";
+      };
+      const varColor = (v) => v > 0 ? "color:var(--down);font-weight:600;" : (v < 0 ? "color:var(--up);font-weight:600;" : "color:var(--text-muted);");
 
       wrap.innerHTML = `
         <table>
           <thead>
-            ${showBranches ? `
-              <tr>
-                <th rowspan="2" style="vertical-align:middle;">Bahan Baku</th>
-                <th rowspan="2" style="text-align:center;vertical-align:middle;">Satuan</th>
-                <th rowspan="2" style="text-align:center;vertical-align:middle;">Stok Masuk</th>
-                <th colspan="${branches.length + 1}" style="text-align:center;vertical-align:middle;border-bottom:1px solid var(--border-strong);border-left:1px solid var(--border-color);border-right:1px solid var(--border-color);background:#FAFAFA;">Stok Keluar</th>
-                <th rowspan="2" style="text-align:center;vertical-align:middle;">Sisa Stok</th>
-                <th rowspan="2" class="chev-col"></th>
-              </tr>
-              <tr>
-                ${branches.map((b, i) => `<th style="text-align:center;${i === 0 ? "border-left:1px solid var(--border-color);" : ""}">${esc(b.label || b.pos_profile)}</th>`).join("")}
-                <th style="text-align:center;border-right:1px solid var(--border-color);background:#FAFAFA;color:var(--text-color);">Total</th>
-              </tr>` : `
-              <tr>
-                <th>Bahan Baku</th>
-                <th style="text-align:center;">Satuan</th>
-                <th style="text-align:center;">Stok Masuk</th>
-                <th style="text-align:center;">Stok Keluar</th>
-                <th style="text-align:center;">Sisa Stok</th>
-                <th class="chev-col"></th>
-              </tr>`}
+            <tr>
+              <th>Bahan Baku</th>
+              <th style="text-align:center;">Stok Kemarin</th>
+              <th style="text-align:center;">Stok Kirim</th>
+              <th style="text-align:center;">Qty Penjualan</th>
+              <th style="text-align:center;">Sisa Stok</th>
+              <th style="text-align:center;">Real Stok</th>
+              <th style="text-align:center;">Selisih</th>
+              <th style="text-align:center;">Stok Rusak</th>
+              <th style="text-align:center;">Stok Terbuang</th>
+              <th>Catatan</th>
+              <th class="chev-col"></th>
+            </tr>
           </thead>
           <tbody>
-            ${filtered.map((m) => `
+            ${filtered.map((m) => {
+              const hasReal = Boolean(m.has_real_stock);
+              const varVal = Number(m.variance ?? 0);
+              const dmgVal = Number(m.damaged_qty ?? 0);
+              const wasteVal = Number(m.wasted_qty ?? 0);
+              const noteTxt = String(m.notes || "").trim();
+              return `
               <tr class="clickable" data-rm-code="${esc(m.item_code || "")}">
-                <td><strong>${esc(m.item_name || m.item_code)}</strong><div class="item-note">${esc(m.menu_count || 0)} menu penyumbang</div></td>
-                <td style="text-align:center;">${esc(m.uom || "-")}</td>
+                <td><span style="font-weight:500;">${esc(m.item_name || m.item_code)}</span><div class="item-note">${esc(m.uom || "-")}${m.menu_count ? ` · ${esc(m.menu_count)} menu` : ""}</div></td>
+                <td class="num" style="text-align:center;">${fmtNum(m.opening_stock ?? 0)}</td>
                 <td class="num" style="text-align:center;">${fmtNum(m.stock_in ?? 0)}</td>
-                ${showBranches ? branches.map((b, i) => `<td class="num" style="text-align:center;${i === 0 ? "border-left:1px solid var(--border-color);" : ""}">${fmtNum((m.branch_out && m.branch_out[b.pos_profile]) ?? 0)}</td>`).join("") : ""}
-                <td class="num" style="text-align:center;${showBranches ? "border-right:1px solid var(--border-color);background:#FAFAFA;" : ""}"><strong>${fmtNum(m.stock_out ?? m.qty_used ?? 0)}</strong></td>
-                <td class="num" style="text-align:center;">${fmtNum(m.current_stock ?? 0)}</td>
+                <td class="num" style="text-align:center;">${fmtNum(m.stock_out ?? m.qty_used ?? 0)}</td>
+                <td class="num" style="text-align:center;">${fmtNum(m.system_stock ?? m.current_stock ?? 0)}</td>
+                <td class="num" style="text-align:center;">${hasReal ? fmtNum(m.real_stock ?? 0) : "-"}</td>
+                <td class="num" style="text-align:center;${hasReal ? varColor(varVal) : "color:var(--text-light);"}">${hasReal ? fmtVariance(varVal) : "-"}</td>
+                <td class="num" style="text-align:center;${dmgVal > 0 ? "color:var(--down);font-weight:600;" : ""}">${fmtNum(dmgVal)}</td>
+                <td class="num" style="text-align:center;${wasteVal > 0 ? "color:var(--down);font-weight:600;" : ""}">${fmtNum(wasteVal)}</td>
+                <td style="max-width:200px;white-space:normal;color:${noteTxt ? "var(--text-muted)" : "var(--text-light)"};font-size:12px;">${noteTxt ? esc(noteTxt) : "-"}</td>
                 <td class="chev-col">${svgIcon("chevron-right", 14, "row-chevron")}</td>
-              </tr>`).join("")}
+              </tr>`;
+            }).join("")}
           </tbody>
           <tfoot>
             <tr class="total-row">
-              <td colspan="2"><strong>Total</strong></td>
-              <td class="num" style="text-align:center;"><strong>${fmtNum(totIn)}</strong></td>
-              ${showBranches ? branches.map((b, i) => `<td class="num" style="text-align:center;${i === 0 ? "border-left:1px solid var(--border-color);" : ""}"><strong>${fmtNum(branchOutTotals[b.pos_profile] || 0)}</strong></td>`).join("") : ""}
-              <td class="num" style="text-align:center;${showBranches ? "border-right:1px solid var(--border-color);" : ""}"><strong>${fmtNum(totOut)}</strong></td>
-              <td class="num" style="text-align:center;"><strong>${fmtNum(totStock)}</strong></td>
-              <td></td>
+              <td>Total</td>
+              <td class="num" style="text-align:center;">${fmtNum(totOpening)}</td>
+              <td class="num" style="text-align:center;">${fmtNum(totIn)}</td>
+              <td class="num" style="text-align:center;">${fmtNum(totOut)}</td>
+              <td class="num" style="text-align:center;">${fmtNum(totSystem)}</td>
+              <td class="num" style="text-align:center;">${anyReal ? fmtNum(totReal) : "-"}</td>
+              <td class="num" style="text-align:center;${anyReal ? varColor(totVar) : ""}">${anyReal ? fmtVariance(totVar) : "-"}</td>
+              <td class="num" style="text-align:center;${totDmg > 0 ? "color:var(--down);" : ""}">${fmtNum(totDmg)}</td>
+              <td class="num" style="text-align:center;${totWaste > 0 ? "color:var(--down);" : ""}">${fmtNum(totWaste)}</td>
+              <td colspan="2"></td>
             </tr>
           </tfoot>
         </table>`;
@@ -2846,23 +3233,31 @@
         const found = filtered.find((x) => x.item_code === tr.dataset.rmCode);
         if (found) tr.addEventListener("click", () => {
           const menus = found.menu_breakdown || [];
-          const branchMetaHtml = showBranches
-            ? branches.map((b) => `<div class="meta-item"><div class="lbl">Keluar ${esc(b.label || b.pos_profile)}</div><div class="val num">${fmtNum((found.branch_out && found.branch_out[b.pos_profile]) ?? 0)} ${esc(found.uom || "")}</div></div>`).join("")
-            : "";
+          const hasReal = Boolean(found.has_real_stock);
+          const varVal = Number(found.variance ?? 0);
+          const dmgVal = Number(found.damaged_qty ?? 0);
+          const wasteVal = Number(found.wasted_qty ?? 0);
+          const noteTxt = String(found.notes || "").trim();
+          const uomLbl = esc(found.uom || "");
           openModal(
             found.item_name || found.item_code,
             `Kode: ${found.item_code} · ${menus.length} menu`,
             `
               <div class="meta-grid">
-                <div class="meta-item"><div class="lbl">Stok Masuk</div><div class="val num">${fmtNum(found.stock_in ?? 0)} ${esc(found.uom || "")}</div></div>
-                ${branchMetaHtml}
-                <div class="meta-item"><div class="lbl">${showBranches ? "Total Keluar" : "Stok Keluar"}</div><div class="val num">${fmtNum(found.stock_out ?? found.qty_used ?? 0)} ${esc(found.uom || "")}</div></div>
-                <div class="meta-item"><div class="lbl">Sisa Stok</div><div class="val num">${fmtNum(found.current_stock ?? 0)} ${esc(found.uom || "")}</div></div>
+                <div class="meta-item"><div class="lbl">Stok Kemarin</div><div class="val num">${fmtNum(found.opening_stock ?? 0)} ${uomLbl}</div></div>
+                <div class="meta-item"><div class="lbl">Stok Kirim</div><div class="val num">${fmtNum(found.stock_in ?? 0)} ${uomLbl}</div></div>
+                <div class="meta-item"><div class="lbl">Qty Penjualan</div><div class="val num">${fmtNum(found.stock_out ?? found.qty_used ?? 0)} ${uomLbl}</div></div>
+                <div class="meta-item"><div class="lbl">Sisa Stok</div><div class="val num">${fmtNum(found.system_stock ?? found.current_stock ?? 0)} ${uomLbl}</div></div>
+                <div class="meta-item"><div class="lbl">Real Stok</div><div class="val num">${hasReal ? `${fmtNum(found.real_stock ?? 0)} ${uomLbl}` : "-"}</div></div>
+                <div class="meta-item"><div class="lbl">Selisih</div><div class="val num" style="${hasReal ? varColor(varVal) : ""}">${hasReal ? `${fmtVariance(varVal)} ${uomLbl}` : "-"}</div></div>
+                <div class="meta-item"><div class="lbl">Stok Rusak</div><div class="val num" style="${dmgVal > 0 ? "color:var(--down);" : ""}">${fmtNum(dmgVal)} ${uomLbl}</div></div>
+                <div class="meta-item"><div class="lbl">Stok Terbuang</div><div class="val num" style="${wasteVal > 0 ? "color:var(--down);" : ""}">${fmtNum(wasteVal)} ${uomLbl}</div></div>
               </div>
+              ${noteTxt ? `<div class="neutral-note"><strong>Catatan Kasir:</strong> ${esc(noteTxt)}</div>` : ""}
               <div class="table-wrap">
                 ${menus.length ? `
                   <table>
-                    <thead><tr><th>Menu Terjual</th><th class="num">Qty Menu</th><th class="num">Bahan Terpakai (${esc(found.uom || "")})</th></tr></thead>
+                    <thead><tr><th>Menu Terjual</th><th class="num">Qty Menu</th><th class="num">Bahan Terpakai (${uomLbl})</th></tr></thead>
                     <tbody>${menus.map((mb) => `<tr><td><strong>${esc(mb.item_name)}</strong></td><td class="num">${fmtNum(mb.menu_qty)}</td><td class="num">${fmtNum(mb.material_qty)}</td></tr>`).join("")}</tbody>
                   </table>` : `<div class="empty">Tidak ada rincian menu.</div>`}
               </div>`
@@ -2997,13 +3392,9 @@
           </div>
           <div class="neutral-note"><strong>Keterangan:</strong> ${esc(r.notes || "-")}</div>
           ${proofHtml}
-          <div class="export-footer">
-            <button type="button" id="cashDetailCloseBtn">Tutup</button>
-            ${isPending ? `<button type="button" class="primary" id="cashVerifyBtn">Verifikasi</button>` : ""}
-          </div>`
+          ${isPending ? `<div class="export-footer"><button type="button" class="primary" id="cashVerifyBtn">Verifikasi</button></div>` : ""}`
       );
 
-      $("cashDetailCloseBtn").addEventListener("click", closeModal);
       if (isPending) {
         $("cashVerifyBtn").addEventListener("click", async () => {
           if (!confirm("Verifikasi & kunci mutasi kas ini?")) return;
@@ -3365,6 +3756,743 @@
       });
     }
 
+    /* ============ PAGE 5B: KIRIM STOK (STOCK ENTRY DRAFT) ============ */
+    function cleanQtyStr(raw, allowEmpty = true) {
+      let s = String(raw == null ? "" : raw).replace(/,/g, ".").replace(/[^\d.]/g, "");
+      const dotIdx = s.indexOf(".");
+      if (dotIdx !== -1) s = s.slice(0, dotIdx + 1) + s.slice(dotIdx + 1).replace(/\./g, "");
+      if (!s) return allowEmpty ? "" : "0";
+      if (s.startsWith(".")) s = "0" + s;
+      const parts = s.split(".");
+      let intPart = parts[0].replace(/^0+(?=\d)/, "");
+      if (!intPart) intPart = "0";
+      return parts.length > 1 ? `${intPart}.${parts[1].slice(0, 2)}` : intPart;
+    }
+    function bindQtySanitizer(inputEl) {
+      if (!inputEl) return;
+      inputEl.addEventListener("input", () => {
+        const cleaned = cleanQtyStr(inputEl.value, true);
+        if (inputEl.value !== cleaned) inputEl.value = cleaned;
+      });
+      inputEl.addEventListener("blur", () => {
+        if (inputEl.value.endsWith(".")) inputEl.value = inputEl.value.slice(0, -1);
+      });
+    }
+    function createSearchableDropdown(mountEl, options, initialValue, onChange, cfg = {}) {
+      let current = initialValue || "";
+      let opts = Array.isArray(options) ? options : [];
+      const placeholder = cfg.placeholder || "Cari & pilih...";
+      const root = document.createElement("div");
+      root.className = "frappe-select";
+      root.innerHTML = `
+        <button type="button" class="fs-trigger" aria-expanded="false" style="height:34px;border:1px solid var(--border-color);">
+          <span class="fs-label"></span><span style="display:inline-flex;flex-shrink:0;color:var(--text-light);padding-left:4px;">${svgIcon("chevron-down", 14)}</span>
+        </button>
+        <div class="fs-menu" style="width:100%;max-width:none;padding:4px;overflow:hidden;max-height:none;">
+          <div class="fs-search-wrap"><input type="search" class="fs-search" placeholder="${esc(cfg.searchPlaceholder || "Ketik nama atau kode...")}" /></div>
+          <div class="fs-list"></div>
+        </div>`;
+      mountEl.appendChild(root);
+      const trigger = root.querySelector(".fs-trigger");
+      const labelEl = root.querySelector(".fs-label");
+      const menu = root.querySelector(".fs-menu");
+      const searchEl = root.querySelector(".fs-search");
+      const listEl = root.querySelector(".fs-list");
+      function renderTrigger() {
+        const act = opts.find((o) => o.value === current);
+        labelEl.textContent = act ? act.label : placeholder;
+        labelEl.style.color = act ? "var(--text-color)" : "var(--text-light)";
+        labelEl.style.fontWeight = act ? "500" : "400";
+      }
+      function renderList() {
+        const q = searchEl.value.trim().toLowerCase();
+        const vis = opts.filter((o) => !q || String(o.label || "").toLowerCase().includes(q) || String(o.sub || "").toLowerCase().includes(q) || String(o.value || "").toLowerCase().includes(q));
+        if (!vis.length) { listEl.innerHTML = `<div class="fs-empty">Tidak ada hasil</div>`; return; }
+        listEl.innerHTML = vis.map((o) => `
+          <button type="button" class="fs-item ${o.value === current ? "selected" : ""}" data-val="${esc(o.value)}" style="height:auto;min-height:32px;padding:6px 8px;white-space:normal;">
+            <div><div>${esc(o.label)}</div>${o.sub ? `<div class="fs-item-sub">${esc(o.sub)}</div>` : ""}</div>
+            <span class="fs-check">${svgIcon("check", 13)}</span>
+          </button>`).join("");
+      }
+      function setOpen(flag) {
+        if (flag) {
+          popovers.forEach((fn) => fn(false));
+          root.classList.add("open");
+          trigger.setAttribute("aria-expanded", "true");
+          searchEl.value = "";
+          renderList();
+          setTimeout(() => searchEl.focus(), 10);
+        } else {
+          root.classList.remove("open");
+          trigger.setAttribute("aria-expanded", "false");
+        }
+      }
+      popovers.add(setOpen);
+      trigger.addEventListener("click", (e) => { e.stopPropagation(); setOpen(!root.classList.contains("open")); });
+      menu.addEventListener("click", (e) => e.stopPropagation());
+      searchEl.addEventListener("input", renderList);
+      listEl.addEventListener("click", (e) => {
+        const item = e.target.closest(".fs-item");
+        if (!item) return;
+        const val = item.dataset.val;
+        setOpen(false);
+        if (val !== current) { current = val; renderTrigger(); if (onChange) onChange(val); }
+      });
+      renderTrigger();
+      renderList();
+      return {
+        get value() { return current; },
+        setValue(val) { current = val; renderTrigger(); renderList(); },
+        setOptions(newOpts, newVal) { opts = Array.isArray(newOpts) ? newOpts : []; if (newVal !== undefined) current = newVal; renderTrigger(); renderList(); }
+      };
+    }
+
+    bindQtySanitizer($("ksQtyInput"));
+
+    $("ksfResetBtn").innerHTML = svgIcon("x", 15);
+    $("ksfSearchIcon").innerHTML = svgIcon("search", 14);
+    $("ksfSearchClear").innerHTML = svgIcon("x", 13);
+    const shortWh = (wh) => String(wh || "").replace(/^WH\s*-\s*/i, "").replace(/\s*-\s*IBS$/i, "").trim() || "-";
+    const fmtTsHHMM = (ts) => { const m = String(ts || "").match(/\b(\d{2}:\d{2})/); return m ? m[1] : ""; };
+
+    const ksfPeriodDD = createDropdown($("ksfPeriodSlot"), [
+      { value: "", label: "Semua Waktu" },
+      { value: "today", label: "Hari Ini" },
+      { value: "yesterday", label: "Kemarin" },
+      { value: "tanggal1_15", label: "Awal Bulan (1–15)" },
+      { value: "tanggal16_end", label: "Akhir Bulan (16–Akhir)" },
+      { value: "this_month", label: "Bulan Ini" }
+    ], "today", () => loadKsHistory());
+    const ksfPurposeDD = createDropdown($("ksfPurposeSlot"), [
+      { value: "all", label: "Semua Jenis" },
+      { value: "Material Receipt", label: "Stok Masuk" },
+      { value: "Material Transfer", label: "Transfer" }
+    ], "all", renderKsHistory);
+    const ksfStatusDD = createDropdown($("ksfStatusSlot"), [
+      { value: "all", label: "Semua Status" },
+      { value: "0", label: "Draft" },
+      { value: "1", label: "Submitted" },
+      { value: "2", label: "Cancelled" }
+    ], "all", renderKsHistory);
+    const ksfWhDD = createDropdown($("ksfWhSlot"), [{ value: "all", label: "Semua Gudang" }].concat(
+      (Array.isArray(BRANCHES_META) ? BRANCHES_META : []).filter((b) => b && b.warehouse).map((b) => ({ value: b.warehouse, label: b.name || shortWh(b.warehouse) }))
+    ), "all", renderKsHistory);
+
+    let ksMode = "list";
+    function setKsMode(mode) {
+      ksMode = mode === "create" ? "create" : "list";
+      $("ksListView").style.display = ksMode === "list" ? "" : "none";
+      $("ksCreateView").style.display = ksMode === "create" ? "" : "none";
+      syncOwnerTopbar();
+      if (ksMode === "create") loadKsItems();
+    }
+    $("topKsCreateBtn").addEventListener("click", () => setKsMode("create"));
+    $("topKsBackBtn").addEventListener("click", () => setKsMode("list"));
+
+    const ksWhOpts = (Array.isArray(BRANCHES_META) ? BRANCHES_META : [])
+      .filter((b) => b && b.warehouse)
+      .map((b) => ({ value: b.warehouse, label: b.name || shortWh(b.warehouse) }));
+
+    const ksPurposeDD = createDropdown($("ksPurposeSlot"), [
+      { value: "Material Receipt", label: "Kirim Stok Masuk" },
+      { value: "Material Transfer", label: "Transfer Antar Cabang" }
+    ], "Material Receipt", (val) => {
+      $("ksFromRow").style.display = val === "Material Transfer" ? "grid" : "none";
+    });
+    const ksFromDD = createDropdown(
+      $("ksFromSlot"),
+      ksWhOpts.length ? ksWhOpts : [{ value: "", label: "Tidak ada gudang" }],
+      ksWhOpts[0] ? ksWhOpts[0].value : "",
+      null
+    );
+    const ksToDD = createDropdown(
+      $("ksToSlot"),
+      ksWhOpts.length ? ksWhOpts : [{ value: "", label: "Tidak ada gudang" }],
+      ksWhOpts.length > 1 ? ksWhOpts[1].value : (ksWhOpts[0] ? ksWhOpts[0].value : ""),
+      loadKsItems
+    );
+    function createItemSuggestPicker(host, opts = {}) {
+      let allOptions = [];
+      let selected = [];
+      let activeIdx = -1;
+      let filtered = [];
+
+      host.innerHTML = `
+        <div class="isg-wrap">
+          <div class="isg-input-wrap">
+            <input type="text" class="isg-input" autocomplete="off" placeholder="${esc(opts.placeholder || "Ketik nama atau kode item...")}" />
+            <button type="button" class="isg-clear" aria-label="Hapus pencarian">&times;</button>
+          </div>
+          <div class="isg-menu">
+            <div class="isg-list"></div>
+            <div class="isg-foot">
+              <button type="button" class="isg-foot-btn isg-select-all">Pilih semua hasil</button>
+              <button type="button" class="isg-foot-btn isg-done">Selesai</button>
+            </div>
+          </div>
+          <div class="isg-chips"></div>
+        </div>`;
+
+      const wrap = host.querySelector(".isg-wrap");
+      const input = host.querySelector(".isg-input");
+      const clearBtn = host.querySelector(".isg-clear");
+      const menu = host.querySelector(".isg-menu");
+      const list = host.querySelector(".isg-list");
+      const chipsWrap = host.querySelector(".isg-chips");
+      const selectAllBtn = host.querySelector(".isg-select-all");
+      const doneBtn = host.querySelector(".isg-done");
+
+      function notify() { if (opts.onChange) opts.onChange(selected.slice()); }
+
+      function renderChips() {
+        if (!selected.length) { chipsWrap.innerHTML = ""; return; }
+        const map = new Map(allOptions.map((o) => [o.value, o]));
+        chipsWrap.innerHTML = selected.map((v) => {
+          const meta = map.get(v);
+          return `<span class="isg-chip" data-cv="${esc(v)}"><span>${esc(meta ? meta.label : v)}</span><button type="button" aria-label="Hapus">&times;</button></span>`;
+        }).join("") + (selected.length >= 2 ? `<button type="button" class="isg-chip-clear">Hapus pilihan</button>` : "");
+        chipsWrap.querySelectorAll(".isg-chip button").forEach((b) => {
+          b.addEventListener("click", () => {
+            const v = b.closest(".isg-chip").dataset.cv;
+            selected = selected.filter((x) => x !== v);
+            renderChips();
+            if (menu.classList.contains("open")) renderList();
+            notify();
+          });
+        });
+        const clr = chipsWrap.querySelector(".isg-chip-clear");
+        if (clr) clr.addEventListener("click", () => { selected = []; renderChips(); if (menu.classList.contains("open")) renderList(); notify(); });
+      }
+
+      function toggleValue(val) {
+        if (selected.includes(val)) selected = selected.filter((x) => x !== val);
+        else selected.push(val);
+        renderChips();
+        renderList();
+        notify();
+      }
+
+      function renderList() {
+        const q = input.value.trim().toLowerCase();
+        clearBtn.classList.toggle("show", q.length > 0);
+        filtered = q
+          ? allOptions.filter((o) => (o.label || "").toLowerCase().includes(q) || (o.value || "").toLowerCase().includes(q) || (o.sub || "").toLowerCase().includes(q))
+          : allOptions.slice(0, 60);
+        if (activeIdx >= filtered.length) activeIdx = filtered.length - 1;
+        if (!filtered.length) {
+          list.innerHTML = `<div class="isg-empty">Item tidak ditemukan</div>`;
+          selectAllBtn.style.display = "none";
+          return;
+        }
+        selectAllBtn.style.display = "";
+        selectAllBtn.textContent = q ? `Pilih semua hasil (${filtered.length})` : `Pilih semua (${filtered.length})`;
+        list.innerHTML = filtered.map((o, idx) => {
+          const isSel = selected.includes(o.value);
+          return `
+            <div class="isg-opt${isSel ? " selected" : ""}${idx === activeIdx ? " active" : ""}" data-idx="${idx}" data-val="${esc(o.value)}">
+              <input type="checkbox" ${isSel ? "checked" : ""} tabindex="-1" />
+              <div class="isg-opt-body">
+                <div class="isg-opt-lbl">${esc(o.label)}</div>
+                ${o.sub ? `<div class="isg-opt-sub">${esc(o.sub)}</div>` : ""}
+              </div>
+            </div>`;
+        }).join("");
+        list.querySelectorAll(".isg-opt").forEach((el) => {
+          el.addEventListener("mousedown", (e) => {
+            e.preventDefault();
+            toggleValue(el.dataset.val);
+          });
+        });
+      }
+
+      let suppressFocusOpen = false;
+      function openMenu() {
+        renderList();
+        menu.classList.add("open");
+        wrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+      function closeMenu() { menu.classList.remove("open"); activeIdx = -1; }
+
+      input.addEventListener("focus", () => {
+        if (suppressFocusOpen) { suppressFocusOpen = false; return; }
+        openMenu();
+      });
+      input.addEventListener("input", () => { activeIdx = 0; openMenu(); });
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          if (!menu.classList.contains("open")) openMenu();
+          if (filtered.length) {
+            activeIdx = (activeIdx + 1) % filtered.length;
+            renderList();
+            const act = list.querySelector(".isg-opt.active");
+            if (act) act.scrollIntoView({ block: "nearest" });
+          }
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          if (filtered.length) {
+            activeIdx = activeIdx <= 0 ? filtered.length - 1 : activeIdx - 1;
+            renderList();
+            const act = list.querySelector(".isg-opt.active");
+            if (act) act.scrollIntoView({ block: "nearest" });
+          }
+        } else if (e.key === "Enter") {
+          e.preventDefault();
+          if (menu.classList.contains("open") && activeIdx >= 0 && filtered[activeIdx]) {
+            toggleValue(filtered[activeIdx].value);
+          } else if (selected.length && opts.onDone) {
+            closeMenu();
+            opts.onDone();
+          }
+        } else if (e.key === "Escape") {
+          closeMenu();
+        }
+      });
+      clearBtn.addEventListener("click", () => { input.value = ""; activeIdx = -1; openMenu(); input.focus(); });
+      selectAllBtn.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        filtered.forEach((o) => { if (!selected.includes(o.value)) selected.push(o.value); });
+        renderChips();
+        renderList();
+        notify();
+      });
+      doneBtn.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        closeMenu();
+        if (opts.onDone) opts.onDone();
+      });
+      document.addEventListener("click", (e) => { if (!wrap.contains(e.target)) closeMenu(); });
+
+      return {
+        get values() { return selected.slice(); },
+        get value() { return selected[0] || ""; },
+        focus(open = false) {
+          suppressFocusOpen = !open;
+          input.focus();
+          if (open) openMenu();
+        },
+        setOptions(listOpts) {
+          allOptions = listOpts || [];
+          const valid = new Set(allOptions.map((o) => o.value));
+          selected = selected.filter((v) => valid.has(v));
+          renderChips();
+          if (menu.classList.contains("open")) renderList();
+          notify();
+        },
+        clear() {
+          selected = [];
+          activeIdx = -1;
+          input.value = "";
+          clearBtn.classList.remove("show");
+          closeMenu();
+          renderChips();
+          notify();
+        }
+      };
+    }
+
+    const ksItemPickerDD = createItemSuggestPicker($("ksItemPickerSlot"), {
+      placeholder: "Ketik nama atau kode item (bisa pilih banyak)...",
+      onChange(vals) {
+        $("ksAddBtn").textContent = vals.length > 1 ? `+ Tambah ${vals.length} Item` : "+ Tambah Item";
+      },
+      onDone() { $("ksQtyInput").focus(); }
+    });
+
+    async function loadKsItems() {
+      const toWh = ksToDD.value;
+      if (!toWh) { ksItemPickerDD.setOptions([], ""); return; }
+      $("ksItemLoadState").textContent = "Memuat daftar item...";
+      try {
+        const data = await apiGet("get_courier_items", new URLSearchParams({ warehouse: toWh }));
+        const items = data.items || [];
+        state.kirimStok.catalog = items;
+        ksItemPickerDD.setOptions(
+          items.map((it) => ({
+            value: it.item_code,
+            label: it.item_name,
+            sub: `${it.item_code} · ${it.uom || "Nos"} · stok ${fmtNum(it.actual_qty)}`
+          })),
+          ""
+        );
+        $("ksItemLoadState").textContent = `${items.length} item tersedia`;
+      } catch (err) {
+        ksItemPickerDD.setOptions([], "");
+        $("ksItemLoadState").textContent = err.message || "";
+      }
+    }
+
+    function renderKsDraftItems(highlightCodes) {
+      const wrap = $("ksDraftItemsWrap");
+      const items = state.kirimStok.draftItems;
+      const totQty = items.reduce((a, it) => a + Number(cleanQtyStr(it.qty, false)), 0);
+      $("ksDraftCount").textContent = `${items.length} item${items.length ? ` · ${fmtNum(totQty)} qty` : ""}`;
+      if (!items.length) {
+        wrap.innerHTML = `<div class="empty">Belum ada item ditambahkan.</div>`;
+        return;
+      }
+      const hlSet = new Set(highlightCodes || []);
+      wrap.innerHTML = `
+        <table>
+          <thead><tr><th>Item</th><th class="num">Qty</th><th style="text-align:center;">Satuan</th><th>Catatan Item</th><th style="text-align:center;width:52px;">Hapus</th></tr></thead>
+          <tbody>
+            ${items.map((it, idx) => `
+              <tr data-kidx="${idx}" data-code="${esc(it.item_code)}"${hlSet.has(it.item_code) ? ' class="row-flash"' : ""}>
+                <td><span class="row-title">${esc(it.item_name)}</span><div class="item-note">${esc(it.item_code)}</div></td>
+                <td class="num"><input type="text" inputmode="decimal" class="frappe-input num" data-kdf="qty" value="${esc(cleanQtyStr(it.qty, false))}" style="width:88px;text-align:right;" /></td>
+                <td style="text-align:center;">${esc(it.uom || "Nos")}</td>
+                <td><textarea rows="1" class="frappe-textarea" data-kdf="custom_courier_item_note" placeholder="Catatan..." style="min-height:34px;min-width:220px;">${esc(it.custom_courier_item_note)}</textarea></td>
+                <td style="text-align:center;"><button type="button" class="row-del-btn" data-krm="${idx}" title="Hapus item" aria-label="Hapus item">${svgIcon("trash-2", 14)}</button></td>
+              </tr>`).join("")}
+          </tbody>
+          <tfoot>
+            <tr class="total-row">
+              <td>Total (${items.length} item)</td>
+              <td class="num">${fmtNum(totQty)}</td>
+              <td colspan="3"></td>
+            </tr>
+          </tfoot>
+        </table>`;
+      wrap.querySelectorAll("[data-kdf='qty']").forEach((inp) => {
+        bindQtySanitizer(inp);
+        inp.addEventListener("input", () => {
+          const i = Number(inp.closest("tr").dataset.kidx);
+          if (state.kirimStok.draftItems[i]) state.kirimStok.draftItems[i].qty = inp.value;
+        });
+      });
+      wrap.querySelectorAll("[data-kdf='custom_courier_item_note']").forEach((inp) => {
+        inp.addEventListener("input", () => {
+          const i = Number(inp.closest("tr").dataset.kidx);
+          if (state.kirimStok.draftItems[i]) state.kirimStok.draftItems[i].custom_courier_item_note = inp.value;
+        });
+      });
+      wrap.querySelectorAll("[data-krm]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const i = Number(btn.dataset.krm);
+          const it = state.kirimStok.draftItems[i];
+          if (!it) return;
+          const ok = await showConfirm({
+            title: "Hapus Item",
+            message: `Hapus ${it.item_name || it.item_code} dari daftar pengiriman?`,
+            confirmText: "Hapus",
+            danger: true
+          });
+          if (!ok) return;
+          state.kirimStok.draftItems.splice(i, 1);
+          renderKsDraftItems();
+        });
+      });
+      if (hlSet.size) {
+        const lastRow = wrap.querySelector("tbody tr.row-flash:last-of-type");
+        if (lastRow) lastRow.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }
+
+    async function loadKsHistory() {
+      const wrap = $("ksHistWrap");
+      wrap.classList.add("is-loading");
+      try {
+        const params = new URLSearchParams({ role_type: "all" });
+        if (ksfPeriodDD.value) params.set("time_filter", ksfPeriodDD.value);
+        const res = await fetch(`/api/method/get_stock_entry_history?${params.toString()}`, { credentials: "same-origin" });
+        if (!res.ok) throw new Error(parseResponseError(res, await res.text(), "riwayat pengiriman"));
+        state.kirimStok.rows = (await res.json()).message || [];
+        renderKsHistory();
+      } catch (err) {
+        wrap.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+      } finally {
+        wrap.classList.remove("is-loading");
+      }
+    }
+
+    function renderKsHistory() {
+      const wrap = $("ksHistWrap");
+      const q = $("ksfSearch").value.trim().toLowerCase();
+      $("ksfSearchClear").classList.toggle("visible", q.length > 0);
+      const pFilter = ksfPurposeDD.value;
+      const sFilter = ksfStatusDD.value;
+      const wFilter = ksfWhDD.value;
+
+      const filtered = (state.kirimStok.rows || []).filter((e) => {
+        if (pFilter !== "all" && e.purpose !== pFilter) return false;
+        if (sFilter !== "all" && String(e.docstatus) !== sFilter) return false;
+        if (wFilter !== "all" && e.to_warehouse !== wFilter) return false;
+        if (!q) return true;
+        const itemNames = (e.items || []).map((it) => `${it.item_name || ""} ${it.item_code || ""}`).join(" ");
+        return [e.name, e.from_warehouse, e.to_warehouse, e.custom_courier_note, e.custom_cashier_note, itemNames]
+          .some((f) => String(f || "").toLowerCase().includes(q));
+      });
+
+      const draftCnt = filtered.filter((e) => Number(e.docstatus) === 0).length;
+      const badge = $("ksDraftBadge");
+      badge.style.display = draftCnt > 0 ? "inline-flex" : "none";
+      badge.textContent = `${draftCnt} Draft`;
+      $("ksHistCount").textContent = `${fmtNum(filtered.length)} dokumen`;
+
+      if (!filtered.length) {
+        wrap.innerHTML = `<div class="empty">${(state.kirimStok.rows || []).length ? "Tidak ada pengiriman yang cocok dengan filter." : "Belum ada riwayat pengiriman stok."}</div>`;
+        return;
+      }
+
+      const totQtyAll = filtered.reduce((acc, e) => acc + (e.items || []).reduce((s, it) => s + Number(it.qty || 0), 0), 0);
+      wrap.innerHTML = `
+        <table>
+          <thead><tr><th>No. Dokumen</th><th>Tanggal</th><th>Jenis</th><th>Rute Gudang</th><th>Ringkasan Item</th><th>Catatan Kurir</th><th>Status</th><th class="chev-col"></th></tr></thead>
+          <tbody>
+            ${filtered.map((e) => {
+              const items = e.items || [];
+              const docQty = items.reduce((s, it) => s + Number(it.qty || 0), 0);
+              const previewNames = items.slice(0, 2).map((it) => it.item_name || it.item_code).join(", ") + (items.length > 2 ? `, +${items.length - 2}` : "");
+              const route = e.from_warehouse ? `${shortWh(e.from_warehouse)} → ${shortWh(e.to_warehouse)}` : shortWh(e.to_warehouse);
+              const jenis = e.purpose === "Material Transfer" ? "Transfer" : "Stok Masuk";
+              const hhmm = fmtTsHHMM(e.creation);
+              const statusHtml = e.docstatus === 0
+                ? `<span class="status-tag status-draft">Draft</span>`
+                : (e.docstatus === 1
+                  ? `<span class="status-tag status-paid">Submitted</span>`
+                  : `<span class="status-tag status-unpaid">Cancelled</span>`);
+              return `
+                <tr class="clickable" data-ksname="${esc(e.name)}">
+                  <td><span style="font-weight:500;">${esc(e.name)}</span></td>
+                  <td>${esc(formatDateId(e.posting_date))}${hhmm ? `<div class="item-note">${esc(hhmm)}</div>` : ""}</td>
+                  <td>${esc(jenis)}</td>
+                  <td>${esc(route)}</td>
+                  <td>${items.length} item · <span class="num">${fmtNum(docQty)} qty</span>${previewNames ? `<div class="item-note" style="max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(previewNames)}</div>` : ""}</td>
+                  <td style="max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(e.custom_courier_note || "")}">${esc(e.custom_courier_note || "-")}</td>
+                  <td>${statusHtml}</td>
+                  <td class="chev-col">${svgIcon("chevron-right", 14, "row-chevron")}</td>
+                </tr>`;
+            }).join("")}
+          </tbody>
+          <tfoot>
+            <tr class="total-row">
+              <td colspan="4">Total (${fmtNum(filtered.length)} dokumen)</td>
+              <td class="num">${fmtNum(totQtyAll)} qty</td>
+              <td colspan="3"></td>
+            </tr>
+          </tfoot>
+        </table>`;
+      wrap.querySelectorAll("tr.clickable[data-ksname]").forEach((tr) => {
+        tr.addEventListener("click", () => {
+          const found = (state.kirimStok.rows || []).find((x) => x.name === tr.dataset.ksname);
+          if (found) openKsDetail(found);
+        });
+      });
+    }
+
+    $("ksfSearch").addEventListener("input", renderKsHistory);
+    $("ksfSearchClear").addEventListener("click", () => { $("ksfSearch").value = ""; renderKsHistory(); $("ksfSearch").focus(); });
+    $("ksfResetBtn").addEventListener("click", () => {
+      ksfPeriodDD.setValue("");
+      ksfPurposeDD.setValue("all");
+      ksfStatusDD.setValue("all");
+      ksfWhDD.setValue("all");
+      $("ksfSearch").value = "";
+      loadKsHistory();
+    });
+
+    function openKsDetail(e) {
+      if (!e) return;
+      const isDraft = Number(e.docstatus) === 0;
+      const statusTag = isDraft
+        ? `<span class="status-tag status-draft">Draft</span>`
+        : (e.docstatus === 1
+          ? `<span class="status-tag status-paid">Submitted</span>`
+          : `<span class="status-tag status-unpaid">Cancelled</span>`);
+      const route = e.from_warehouse ? `${shortWh(e.from_warehouse)} → ${shortWh(e.to_warehouse)}` : shortWh(e.to_warehouse);
+      const items = e.items || [];
+      const totQty = items.reduce((s, it) => s + Number(it.qty || 0), 0);
+      const hhmm = fmtTsHHMM(e.creation);
+      openModal(
+        `${e.name}`,
+        `${e.purpose === "Material Transfer" ? "Transfer Antar Cabang" : "Kirim Stok Masuk"} · ${formatDateId(e.posting_date)}${hhmm ? `, ${hhmm}` : ""}`,
+        `
+          <div class="meta-grid">
+            <div class="meta-item"><div class="lbl">Rute Gudang</div><div class="val">${esc(route)}</div></div>
+            <div class="meta-item"><div class="lbl">Ringkasan</div><div class="val num">${items.length} item · ${fmtNum(totQty)} qty</div></div>
+            <div class="meta-item"><div class="lbl">Status</div><div class="val">${statusTag}</div></div>
+          </div>
+          ${isDraft ? `<div style="background:var(--warn-bg);color:var(--warn);border-radius:var(--radius);padding:8px 12px;font-size:12px;font-weight:500;margin-bottom:12px;">Periksa fisik barang sebelum validasi. Ubah Qty Terima jika ada selisih dari pengiriman.</div>` : ""}
+          ${e.custom_courier_note ? `<div class="neutral-note"><strong>Catatan Kurir:</strong> ${esc(e.custom_courier_note)}</div>` : ""}
+          ${!isDraft && e.custom_cashier_note ? `<div class="neutral-note"><strong>Catatan Kasir:</strong> ${esc(e.custom_cashier_note)}</div>` : ""}
+          <div class="table-wrap" style="border:1px solid var(--border-color);border-radius:var(--radius);">
+            ${items.length ? (isDraft ? `
+              <table id="ksValItemsTbl">
+                <thead><tr><th>Item</th><th class="num">Qty Kirim</th><th class="num">Qty Terima</th><th style="text-align:center;">Satuan</th><th>Catatan Kasir</th></tr></thead>
+                <tbody>
+                  ${items.map((it) => `
+                    <tr data-code="${esc(it.item_code)}">
+                      <td><strong>${esc(it.item_name || it.item_code)}</strong>${it.custom_courier_item_note ? `<div class="item-note">Kurir: ${esc(it.custom_courier_item_note)}</div>` : ""}</td>
+                      <td class="num" style="color:var(--text-light);">${fmtNum(it.qty)}</td>
+                      <td class="num"><input type="text" inputmode="decimal" class="frappe-input num ks-vqty" value="${esc(cleanQtyStr(it.qty, false))}" style="width:84px;text-align:right;" /></td>
+                      <td style="text-align:center;">${esc(it.uom || "-")}</td>
+                      <td><textarea rows="1" class="frappe-textarea ks-vnote" style="min-height:32px;min-width:170px;" placeholder="Catatan...">${esc(it.custom_cashier_item_note || "")}</textarea></td>
+                    </tr>`).join("")}
+                </tbody>
+              </table>` : `
+              <table>
+                <thead><tr><th>Item</th><th class="num">Qty</th><th>Satuan</th><th>Catatan</th></tr></thead>
+                <tbody>
+                  ${items.map((it) => `<tr><td><strong>${esc(it.item_name || it.item_code)}</strong></td><td class="num">${fmtNum(it.qty)}</td><td>${esc(it.uom || "-")}</td><td style="white-space:normal;max-width:240px;">${esc([it.custom_courier_item_note, it.custom_cashier_item_note].filter(Boolean).join(" · ") || "-")}</td></tr>`).join("")}
+                </tbody>
+                <tfoot>
+                  <tr class="total-row">
+                    <td>Total (${items.length} item)</td>
+                    <td class="num">${fmtNum(totQty)}</td>
+                    <td colspan="2"></td>
+                  </tr>
+                </tfoot>
+              </table>`) : `<div class="empty">Tidak ada item.</div>`}
+          </div>
+          ${isDraft ? `
+            <div style="display:grid;gap:5px;margin-top:12px;">
+              <label class="kpi-sub" style="font-weight:500;">Catatan Validasi</label>
+              <textarea rows="2" class="frappe-textarea" id="ksValNote" placeholder="Mis. Barang sesuai / kurang 1 pcs...">${esc(e.custom_cashier_note || "")}</textarea>
+            </div>` : ""}
+          ${isDraft ? `<div class="export-footer"><button type="button" class="danger" id="ksRejectBtn">Tolak Draft</button><button type="button" class="primary" id="ksSubmitBtn">Validasi &amp; Submit</button></div>` : ""}`
+      );
+      $("modalTitle").innerHTML = `${copyableText(e.name, "No. Dokumen")} ${statusTag}`;
+      if (isDraft) {
+        document.querySelectorAll("#ksValItemsTbl .ks-vqty").forEach(bindQtySanitizer);
+        $("ksRejectBtn").addEventListener("click", async () => {
+          const ok = await showConfirm({
+            title: "Tolak Draft",
+            message: `Tolak dan hapus Draft ${e.name}?`,
+            confirmText: "Tolak Draft",
+            danger: true
+          });
+          if (!ok) return;
+          setBtnLoading($("ksRejectBtn"), true, "Menolak...");
+          try {
+            const res = await fetch("/api/method/custom_reject_stock_entry", {
+              method: "POST", credentials: "same-origin",
+              headers: { "Content-Type": "application/json", "X-Frappe-CSRF-Token": CSRF_TOKEN },
+              body: JSON.stringify({ doc_name: e.name })
+            });
+            if (!res.ok) throw new Error(parseResponseError(res, await res.text(), "Tolak Draft"));
+            closeModal();
+            showToast(`Draft ${e.name} ditolak`);
+            await loadKsHistory();
+          } catch (err) {
+            showToast(err.message);
+          } finally {
+            setBtnLoading($("ksRejectBtn"), false);
+          }
+        });
+        $("ksSubmitBtn").addEventListener("click", async () => {
+          const valItems = [];
+          document.querySelectorAll("#ksValItemsTbl tbody tr[data-code]").forEach((tr) => {
+            valItems.push({
+              item_code: tr.dataset.code,
+              qty: Number(cleanQtyStr(tr.querySelector(".ks-vqty").value, false)),
+              custom_cashier_item_note: tr.querySelector(".ks-vnote").value.trim()
+            });
+          });
+          if (valItems.some((it) => !(it.qty > 0))) { showToast("Semua Qty harus lebih besar dari 0"); return; }
+          setBtnLoading($("ksSubmitBtn"), true, "Memvalidasi...");
+          try {
+            const res = await fetch("/api/method/custom_submit_stock_entry", {
+              method: "POST", credentials: "same-origin",
+              headers: { "Content-Type": "application/json", "X-Frappe-CSRF-Token": CSRF_TOKEN },
+              body: JSON.stringify({
+                doc_name: e.name,
+                custom_cashier_note: ($("ksValNote").value || "").trim(),
+                items: JSON.stringify(valItems)
+              })
+            });
+            if (!res.ok) throw new Error(parseResponseError(res, await res.text(), "Submit Stock Entry"));
+            closeModal();
+            showToast(`Stock Entry ${e.name} disubmit`);
+            state.bahanBaku.loaded = false;
+            await loadKsHistory();
+          } catch (err) {
+            showToast(err.message);
+          } finally {
+            setBtnLoading($("ksSubmitBtn"), false);
+          }
+        });
+      }
+    }
+
+    async function loadKirimStok() {
+      state.kirimStok.loaded = true;
+      await loadKsHistory();
+    }
+
+    function addKsDraftItem() {
+      const codes = ksItemPickerDD.values;
+      const qty = Number(cleanQtyStr($("ksQtyInput").value, true) || 0);
+      const note = $("ksItemNoteInput").value.trim();
+      if (!codes.length) { showToast("Pilih minimal 1 item terlebih dahulu"); ksItemPickerDD.focus(); return; }
+      if (!(qty > 0)) { showToast("Qty harus lebih besar dari 0"); $("ksQtyInput").focus(); return; }
+      const addedCodes = [];
+      codes.forEach((code) => {
+        const meta = state.kirimStok.catalog.find((x) => x.item_code === code);
+        if (!meta) return;
+        const existing = state.kirimStok.draftItems.find((x) => x.item_code === code);
+        if (existing) {
+          existing.qty = Number(existing.qty || 0) + qty;
+          if (note) existing.custom_courier_item_note = note;
+        } else {
+          state.kirimStok.draftItems.push({ item_code: meta.item_code, item_name: meta.item_name, uom: meta.uom || "Nos", qty, custom_courier_item_note: note });
+        }
+        addedCodes.push(code);
+      });
+      ksItemPickerDD.clear();
+      $("ksQtyInput").value = "";
+      $("ksItemNoteInput").value = "";
+      renderKsDraftItems(addedCodes);
+      ksItemPickerDD.focus();
+    }
+    $("ksAddBtn").addEventListener("click", addKsDraftItem);
+    $("ksQtyInput").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addKsDraftItem(); } });
+
+    $("topKsSaveBtn").addEventListener("click", async () => {
+      const purpose = ksPurposeDD.value;
+      const fromWh = purpose === "Material Transfer" ? ksFromDD.value : "";
+      const toWh = ksToDD.value;
+      if (!toWh) { showToast("Pilih Warehouse Tujuan"); return; }
+      if (purpose === "Material Transfer" && (!fromWh || fromWh === toWh)) {
+        showToast("Dari Warehouse dan Tujuan harus berbeda");
+        return;
+      }
+      if (!state.kirimStok.draftItems.length) { showToast("Tambahkan minimal 1 item"); return; }
+      const itemsPayload = state.kirimStok.draftItems.map((it) => ({
+        item_code: it.item_code,
+        qty: Number(cleanQtyStr(it.qty, false)),
+        uom: it.uom,
+        custom_courier_item_note: (it.custom_courier_item_note || "").trim()
+      }));
+      if (itemsPayload.some((it) => !(it.qty > 0))) { showToast("Semua Qty harus lebih besar dari 0"); return; }
+      setBtnLoading($("topKsSaveBtn"), true, "Menyimpan...");
+      try {
+        const res = await fetch("/api/method/custom_create_stock_entry", {
+          method: "POST", credentials: "same-origin",
+          headers: { "Content-Type": "application/json", "X-Frappe-CSRF-Token": CSRF_TOKEN },
+          body: JSON.stringify({
+            purpose,
+            from_warehouse: fromWh,
+            to_warehouse: toWh,
+            custom_courier_note: $("ksCourierNote").value.trim(),
+            items: JSON.stringify(itemsPayload)
+          })
+        });
+        const raw = await res.text();
+        if (!res.ok) throw new Error(parseResponseError(res, raw, "Simpan Draft"));
+        const msg = (JSON.parse(raw).message) || {};
+        showToast(`Draft ${msg.name || ""} tersimpan (belum masuk Stok Kirim)`);
+        state.kirimStok.draftItems = [];
+        $("ksCourierNote").value = "";
+        renderKsDraftItems();
+        setKsMode("list");
+        await loadKsHistory();
+      } catch (err) {
+        showToast(err.message);
+      } finally {
+        setBtnLoading($("topKsSaveBtn"), false);
+      }
+    });
+
     /* ============ EVENT WIRING ============ */
     $("exportBtn").addEventListener("click", openExportModal);
     $("refreshBtn").addEventListener("click", () => {
@@ -3373,6 +4501,8 @@
       else if (state.activePage === "transaksi") loadTransaksi(true);
       else if (state.activePage === "preorder") loadPreorders(true);
       else if (state.activePage === "bahan-baku") loadBahanBaku();
+      else if (state.activePage === "kirim-stok") { if (ksMode === "create") loadKsItems(); else loadKsHistory(); }
+      else if (state.activePage === "menu" && window.MenuManager) window.MenuManager.load();
       else if (state.activePage === "kas") loadKas();
     });
 
@@ -3410,11 +4540,10 @@
     $("productSearchClear").addEventListener("click", () => { $("productSearch").value = ""; renderProduk(); $("productSearch").focus(); });
     $("productSortDir").addEventListener("click", () => {
       state.produk.sortDir = state.produk.sortDir === "desc" ? "asc" : "desc";
+      uiCacheSet("owner:productSortDir", state.produk.sortDir);
       syncProdSortDir();
       renderProduk();
     });
-    $("productPdfBtn").addEventListener("click", () => downloadFile(`/api/method/export_product_sales_pdf?${fProduk.getParams().toString()}`, "Qty_Produk.pdf", $("productPdfBtn")).catch((e) => showError(e.message)));
-    $("productExcelBtn").addEventListener("click", () => downloadFile(`/api/method/export_product_sales_excel?${fProduk.getParams().toString()}`, "Qty_Produk.xlsx", $("productExcelBtn")).catch((e) => showError(e.message)));
 
     $("invoiceSearch").addEventListener("input", () => $("invoiceSearchClear").classList.toggle("visible", $("invoiceSearch").value.trim().length > 0));
     $("invoiceSearchClear").addEventListener("click", () => { $("invoiceSearch").value = ""; $("invoiceSearchClear").classList.remove("visible"); loadTransaksi(true); });
@@ -3452,15 +4581,67 @@
 
     $("rmSearch").addEventListener("input", renderBahanBaku);
     $("rmSearchClear").addEventListener("click", () => { $("rmSearch").value = ""; renderBahanBaku(); $("rmSearch").focus(); });
-    $("rmPdfBtn").addEventListener("click", () => downloadFile(`/api/method/export_raw_material_pdf?${fBahan.getParams().toString()}`, "Bahan_Baku.pdf", $("rmPdfBtn")).catch((e) => showError(e.message)));
-    $("rmExcelBtn").addEventListener("click", () => downloadFile(`/api/method/export_raw_material_excel?${fBahan.getParams().toString()}`, "Bahan_Baku.xlsx", $("rmExcelBtn")).catch((e) => showError(e.message)));
 
-    $("cashOnlyToggle").addEventListener("change", loadKas);
+    $("cashOnlyToggle").addEventListener("change", () => { uiCacheSet("owner:cashOnly", $("cashOnlyToggle").checked); loadKas(); });
     $("addCashMutationBtn").addEventListener("click", openCashMutationModal);
+
+    $("confirmCloseBtn").innerHTML = svgIcon("x", 15);
+    let _confirmResolve = null;
+    function showConfirm({ title = "Konfirmasi", message = "", confirmText = "Ya", danger = false } = {}) {
+      if (_confirmResolve) _confirmResolve(false);
+      $("confirmTitle").textContent = title;
+      $("confirmMessage").textContent = message;
+      const okBtn = $("confirmOkBtn");
+      okBtn.textContent = confirmText;
+      okBtn.className = danger ? "danger" : "primary";
+      $("confirmModal").classList.add("open");
+      return new Promise((resolve) => { _confirmResolve = resolve; });
+    }
+    function closeConfirm(res) {
+      $("confirmModal").classList.remove("open");
+      const fn = _confirmResolve;
+      _confirmResolve = null;
+      if (fn) fn(Boolean(res));
+    }
+    $("confirmCloseBtn").addEventListener("click", () => closeConfirm(false));
+    $("confirmCancelBtn").addEventListener("click", () => closeConfirm(false));
+    $("confirmOkBtn").addEventListener("click", () => closeConfirm(true));
+    $("confirmModal").addEventListener("click", (e) => { if (e.target === $("confirmModal")) closeConfirm(false); });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && $("confirmModal").classList.contains("open")) closeConfirm(false);
+    });
 
     $("modalCloseBtn").addEventListener("click", closeModal);
     $("detailModal").addEventListener("click", (e) => { if (e.target === $("detailModal")) closeModal(); });
 
+    popovers.add((open) => { if (!open) $("topExportWrap").classList.remove("open"); });
+    $("topExportTrigger").addEventListener("click", (e) => {
+      e.stopPropagation();
+      const wrap = $("topExportWrap");
+      const willOpen = !wrap.classList.contains("open");
+      popovers.forEach((fn) => fn(false));
+      if (willOpen) wrap.classList.add("open");
+    });
+    $("topExportPdfBtn").addEventListener("click", () => {
+      $("topExportWrap").classList.remove("open");
+      const trig = $("topExportTrigger");
+      if (state.activePage === "produk") downloadFile(`/api/method/export_product_sales_pdf?${fProduk.getParams().toString()}`, "Qty_Produk.pdf", trig).catch((e) => showError(e.message));
+      else if (state.activePage === "bahan-baku") downloadFile(`/api/method/export_raw_material_pdf?${fBahan.getParams().toString()}`, "Bahan_Baku.pdf", trig).catch((e) => showError(e.message));
+    });
+    $("topExportExcelBtn").addEventListener("click", () => {
+      $("topExportWrap").classList.remove("open");
+      const trig = $("topExportTrigger");
+      if (state.activePage === "produk") downloadFile(`/api/method/export_product_sales_excel?${fProduk.getParams().toString()}`, "Qty_Produk.xlsx", trig).catch((e) => showError(e.message));
+      else if (state.activePage === "bahan-baku") downloadFile(`/api/method/export_raw_material_excel?${fBahan.getParams().toString()}`, "Bahan_Baku.xlsx", trig).catch((e) => showError(e.message));
+    });
+
+    $("topMenuCreateBtn").addEventListener("click", () => {
+      if (window.MenuManager) window.MenuManager.openCreateModal();
+    });
+    if (window.MenuManager) {
+      window.MenuManager.init({ csrfToken: CSRF_TOKEN, branches: BRANCHES_META, toast: showToast });
+    }
+    syncOwnerTopbar();
     loadRingkasan();
   </script>
 </body>

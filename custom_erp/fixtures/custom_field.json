@@ -2074,5 +2074,39 @@
     "in_list_view": 0,
     "in_preview": 1,
     "description": "Ongkos kirim manual (GoSend/GrabExpress/kurir) yang otomatis ditambahkan ke Grand Total."
+  },
+  {
+    "name": "POS Invoice-custom_table_no",
+    "doctype": "Custom Field",
+    "docstatus": 0,
+    "idx": 25,
+    "is_system_generated": 0,
+    "dt": "POS Invoice",
+    "module": "Custom ERP",
+    "label": "Nomor Meja",
+    "fieldname": "custom_table_no",
+    "insert_after": "custom_order_source",
+    "fieldtype": "Data",
+    "length": 50,
+    "allow_on_submit": 1,
+    "in_list_view": 1,
+    "in_standard_filter": 1
+  },
+  {
+    "name": "Sales Invoice-custom_table_no",
+    "doctype": "Custom Field",
+    "docstatus": 0,
+    "idx": 17,
+    "is_system_generated": 0,
+    "dt": "Sales Invoice",
+    "module": "Custom ERP",
+    "label": "Nomor Meja",
+    "fieldname": "custom_table_no",
+    "insert_after": "custom_order_source",
+    "fieldtype": "Data",
+    "length": 50,
+    "allow_on_submit": 1,
+    "in_list_view": 1,
+    "in_standard_filter": 1
   }
 ]

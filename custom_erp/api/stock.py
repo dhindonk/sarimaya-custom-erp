@@ -4,7 +4,8 @@ from custom_erp.api.pos import _default_company, _default_warehouse
 
 
 def _is_courier_admin():
-    return frappe.session.user == "Administrator" or "System Manager" in frappe.get_roles()
+    from custom_erp.api.cash_ledger import _is_owner_or_admin
+    return _is_owner_or_admin()
 
 
 def _allowed_warehouses():
@@ -172,15 +173,19 @@ def custom_create_stock_entry():
 
 @frappe.whitelist()
 def get_stock_entry_history(
-    role_type=None, warehouse=None, time_filter=None, from_date=None, to_date=None
+    role_type=None, warehouse=None, time_filter=None, from_date=None, to_date=None, include_all_status=0
 ):
     filters = {}
 
     if role_type == "cashier":
         if not warehouse:
             frappe.throw("Parameter warehouse wajib diisi")
-        filters["docstatus"] = 0
+        if not int(include_all_status or 0):
+            filters["docstatus"] = 0
         filters["to_warehouse"] = warehouse
+    elif role_type == "all" and _is_courier_admin():
+        if warehouse:
+            filters["to_warehouse"] = warehouse
     else:
         filters["owner"] = frappe.session.user
 
@@ -299,6 +304,7 @@ def custom_submit_stock_entry():
     doc = frappe.get_doc("Stock Entry", doc_name)
     if doc.docstatus != 0:
         frappe.throw(f"Stock Entry {doc_name} sudah divalidasi atau dibatalkan.")
+    _check_warehouse_access(doc.to_warehouse)
 
     if cashier_note is not None:
         doc.custom_cashier_note = cashier_note
@@ -324,5 +330,23 @@ def custom_submit_stock_entry():
 
     return {
         "status": "success",
+        "name": doc.name,
         "message": f"Stock Entry {doc_name} berhasil divalidasi dengan penyesuaian stok dan di-submit.",
+    }
+
+
+@frappe.whitelist()
+def custom_reject_stock_entry(doc_name=None, reason=None):
+    if not doc_name:
+        frappe.throw("Parameter 'doc_name' wajib diisi.")
+    doc = frappe.get_doc("Stock Entry", doc_name)
+    if doc.docstatus != 0:
+        frappe.throw(f"Stock Entry {doc_name} sudah divalidasi atau dibatalkan.")
+    _check_warehouse_access(doc.to_warehouse)
+    frappe.delete_doc("Stock Entry", doc_name, ignore_permissions=True)
+    frappe.db.commit()
+    return {
+        "status": "rejected",
+        "name": doc_name,
+        "message": f"Draft {doc_name} ditolak dan dihapus.",
     }

@@ -1792,13 +1792,15 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
     materials = {}
     total_menus_sold = 0.0
 
-    def _ensure_material(raw_code):
-        norm_code = BRANCH_PREFIX_RE.sub("", (raw_code or "").strip()) or raw_code
+    def _ensure_material(raw_code, normalize=True):
+        code = (raw_code or "").strip()
+        norm_code = (BRANCH_PREFIX_RE.sub("", code) or code) if normalize else code
         entry = materials.setdefault(
             norm_code,
             {
                 "item_code": norm_code,
                 "raw_codes": set(),
+                "opening_stock": 0.0,
                 "qty_used": 0.0,
                 "stock_in": 0.0,
                 "stock_out": 0.0,
@@ -1807,7 +1809,7 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
                 "menus": {},
             },
         )
-        entry["raw_codes"].add(raw_code)
+        entry["raw_codes"].add(code)
         return entry
 
     def _add_material(raw_code, used_qty, menu_name, menu_qty, branch=""):
@@ -1877,14 +1879,89 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
         if b_name and s_out > 0:
             entry["branch_sle_out"][b_name] = entry["branch_sle_out"].get(b_name, 0.0) + s_out
 
+    # Opening Stock (Stok Kemarin: net SLE qty strictly before start_date)
+    op_where = "sle.is_cancelled = 0 AND sle.posting_date < %s"
+    op_params = [start_date]
+    if warehouse:
+        op_where += " AND sle.warehouse = %s"
+        op_params.append(warehouse)
+    op_rows = frappe.db.sql(
+        f"""
+        SELECT sle.item_code, IFNULL(SUM(sle.actual_qty), 0) AS qty
+        FROM `tabStock Ledger Entry` sle
+        INNER JOIN `tabWarehouse` w ON w.name = sle.warehouse AND w.is_group = 0
+        WHERE {op_where}
+        GROUP BY sle.item_code
+        """,
+        op_params,
+        as_dict=True,
+    )
+    for op in op_rows:
+        op_qty = flt(op["qty"])
+        if op_qty == 0:
+            continue
+        entry = _ensure_material(op["item_code"])
+        entry["opening_stock"] += op_qty
+
+    # Manual daily stock opname entries (Real Stok, Stok Rusak, Stok Terbuang, Catatan)
+    bds_where = "posting_date = %s"
+    bds_params = [end_date]
+    if pos_profile:
+        bds_where += " AND pos_profile = %s"
+        bds_params.append(pos_profile)
+    bds_rows = frappe.db.sql(
+        f"""
+        SELECT item_code, pos_profile, real_stock, has_real_stock, damaged_qty, wasted_qty, notes
+        FROM `tabBranch Daily Stock`
+        WHERE {bds_where}
+        ORDER BY pos_profile ASC
+        """,
+        bds_params,
+        as_dict=True,
+    )
+    bds_map = {}
+    for br in bds_rows:
+        raw_bds_code = (br["item_code"] or "").strip()
+        if raw_bds_code in materials:
+            entry = materials[raw_bds_code]
+        else:
+            stripped = BRANCH_PREFIX_RE.sub("", raw_bds_code) or raw_bds_code
+            if stripped in materials:
+                entry = materials[stripped]
+            else:
+                entry = _ensure_material(raw_bds_code, normalize=False)
+        norm_code = entry["item_code"]
+        agg = bds_map.setdefault(
+            norm_code,
+            {"has_real_stock": False, "real_stock": 0.0, "damaged_qty": 0.0, "wasted_qty": 0.0, "notes_list": []},
+        )
+        if int(br.get("has_real_stock") or 0) == 1:
+            agg["has_real_stock"] = True
+            agg["real_stock"] += flt(br.get("real_stock"))
+        agg["damaged_qty"] += flt(br.get("damaged_qty"))
+        agg["wasted_qty"] += flt(br.get("wasted_qty"))
+        note_txt = (br.get("notes") or "").strip()
+        if note_txt:
+            if pos_profile:
+                agg["notes_list"].append(note_txt)
+            else:
+                b_lbl = (br.get("pos_profile") or "").replace("POS - ", "").strip() or br.get("pos_profile") or ""
+                agg["notes_list"].append(f"{b_lbl}: {note_txt}" if b_lbl else note_txt)
+
     if not materials:
         return {
             "date_range": {"start_date": start_date, "end_date": end_date},
+            "branches": [],
             "summary": {
                 "total_materials": 0,
+                "total_opening_stock": 0.0,
                 "total_qty_used": 0.0,
                 "total_stock_in": 0.0,
                 "total_stock_out": 0.0,
+                "total_system_stock": 0.0,
+                "total_damaged_qty": 0.0,
+                "total_wasted_qty": 0.0,
+                "filled_real_count": 0,
                 "total_menus_sold": 0.0,
                 "total_material_cost": 0.0,
             },
@@ -1955,9 +2032,14 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
     cost_map = _get_item_buying_cost_map(all_mat_codes)
 
     rows = []
+    total_opening_stock = 0.0
     total_qty_used = 0.0
     total_stock_in = 0.0
     total_stock_out = 0.0
+    total_system_stock = 0.0
+    total_damaged_qty = 0.0
+    total_wasted_qty = 0.0
+    filled_real_count = 0
     total_material_cost = 0.0
     for norm_code, data in materials.items():
         meta = meta_map.get(norm_code) or next(
@@ -1967,7 +2049,7 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
             (cost_map[rc] for rc in data["raw_codes"] if cost_map.get(rc, 0) > 0), 0.0
         )
         current_stock = stock_map.get(norm_code, 0.0)
-        if current_stock == 0.0 and len(data["raw_codes"]) > 1:
+        if current_stock == 0.0:
             current_stock = sum(stock_map.get(rc, 0.0) for rc in data["raw_codes"] if rc != norm_code)
 
         branch_stocks = {}
@@ -1977,7 +2059,7 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
                 bp_name = bm["pos_profile"]
                 wh = bm["warehouse"]
                 b_qty = wh_stock_map.get(norm_code, {}).get(wh, 0.0)
-                if b_qty == 0.0 and len(data["raw_codes"]) > 1:
+                if b_qty == 0.0:
                     b_qty = sum(
                         wh_stock_map.get(rc, {}).get(wh, 0.0)
                         for rc in data["raw_codes"]
@@ -1988,6 +2070,7 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
                 b_used = flt(data["branch_used"].get(bp_name, 0.0))
                 branch_out[bp_name] = b_sle if b_sle > 0 else b_used
 
+        opening_stock = flt(data["opening_stock"])
         qty_used = flt(data["qty_used"])
         stock_in = flt(data["stock_in"])
         sle_out = flt(data["stock_out"])
@@ -1995,10 +2078,32 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
             stock_out = sum(branch_out.values())
         else:
             stock_out = sle_out if sle_out > 0 else qty_used
+        system_stock = flt(opening_stock + stock_in - stock_out)
+
+        bds = bds_map.get(norm_code) or {
+            "has_real_stock": False,
+            "real_stock": 0.0,
+            "damaged_qty": 0.0,
+            "wasted_qty": 0.0,
+            "notes_list": [],
+        }
+        has_real_stock = bool(bds["has_real_stock"])
+        real_stock = flt(bds["real_stock"]) if has_real_stock else None
+        variance = flt(system_stock - real_stock) if has_real_stock else None
+        damaged_qty = flt(bds["damaged_qty"])
+        wasted_qty = flt(bds["wasted_qty"])
+        notes = "; ".join(bds["notes_list"])
+
         total_cost = flt(qty_used * buying_price)
+        total_opening_stock += opening_stock
         total_qty_used += qty_used
         total_stock_in += stock_in
         total_stock_out += stock_out
+        total_system_stock += system_stock
+        total_damaged_qty += damaged_qty
+        total_wasted_qty += wasted_qty
+        if has_real_stock:
+            filled_real_count += 1
         total_material_cost += total_cost
 
         menu_breakdown = sorted(
@@ -2009,9 +2114,17 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
                 "item_code": norm_code,
                 "item_name": meta.get("item_name") or norm_code,
                 "uom": meta.get("stock_uom") or "Nos",
+                "opening_stock": opening_stock,
                 "qty_used": qty_used,
                 "stock_in": stock_in,
                 "stock_out": stock_out,
+                "system_stock": system_stock,
+                "real_stock": real_stock,
+                "has_real_stock": has_real_stock,
+                "variance": variance,
+                "damaged_qty": damaged_qty,
+                "wasted_qty": wasted_qty,
+                "notes": notes,
                 "buying_price": flt(buying_price),
                 "total_cost": total_cost,
                 "current_stock": flt(current_stock),
@@ -2022,15 +2135,20 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
             }
         )
 
-    rows.sort(key=lambda x: (x["stock_out"], x["stock_in"]), reverse=True)
+    rows.sort(key=lambda x: (x["stock_out"], x["stock_in"], x["opening_stock"]), reverse=True)
     return {
         "date_range": {"start_date": start_date, "end_date": end_date},
         "branches": branches_meta,
         "summary": {
             "total_materials": len(rows),
+            "total_opening_stock": total_opening_stock,
             "total_qty_used": total_qty_used,
             "total_stock_in": total_stock_in,
             "total_stock_out": total_stock_out,
+            "total_system_stock": total_system_stock,
+            "total_damaged_qty": total_damaged_qty,
+            "total_wasted_qty": total_wasted_qty,
+            "filled_real_count": filled_real_count,
             "total_menus_sold": total_menus_sold,
             "total_material_cost": total_material_cost,
         },
@@ -2046,3 +2164,119 @@ def owner_raw_material_report():
     return _query_raw_material_report_data(
         p["start_date"], p["end_date"], pos_profile, warehouse, p["order_source_filter"]
     )
+
+
+@frappe.whitelist()
+def branch_daily_stock_report(branch_filter=None, date=None, filter_type="daily", from_date=None, to_date=None):
+    from custom_erp.api.cash_ledger import _assert_branch_access, _get_allowed_profiles, _is_owner_or_admin
+
+    if frappe.session.user == "Guest":
+        frappe.throw("Authentication required.", frappe.PermissionError)
+
+    is_admin = _is_owner_or_admin()
+    allowed = _get_allowed_profiles()
+    if not is_admin:
+        if not allowed:
+            return {
+                "date_range": {"start_date": str(date or frappe.utils.today()), "end_date": str(date or frappe.utils.today())},
+                "branches": [],
+                "summary": {
+                    "total_materials": 0,
+                    "total_opening_stock": 0.0,
+                    "total_qty_used": 0.0,
+                    "total_stock_in": 0.0,
+                    "total_stock_out": 0.0,
+                    "total_system_stock": 0.0,
+                    "total_damaged_qty": 0.0,
+                    "filled_real_count": 0,
+                    "total_menus_sold": 0.0,
+                    "total_material_cost": 0.0,
+                },
+                "rows": [],
+            }
+        if not branch_filter or branch_filter == "all":
+            branch_filter = allowed[0]["name"]
+        _assert_branch_access(branch_filter)
+
+    pos_profile, warehouse = _resolve_branch(branch_filter)
+    if date:
+        start_date = end_date = str(date)[:10]
+    else:
+        start_date, end_date, _, _ = resolve_date_ranges(
+            filter_type=filter_type, from_date=from_date, to_date=to_date
+        )
+    return _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse, "all")
+
+
+@frappe.whitelist()
+def save_branch_daily_stock(pos_profile=None, posting_date=None, entries=None):
+    from custom_erp.api.cash_ledger import _assert_branch_access
+
+    if frappe.session.user == "Guest":
+        frappe.throw("Authentication required.", frappe.PermissionError)
+    if not pos_profile:
+        frappe.throw("Cabang (pos_profile) wajib dipilih.")
+    _assert_branch_access(pos_profile)
+
+    posting_date = str(posting_date or frappe.utils.today())[:10]
+    parsed = frappe.parse_json(entries) if isinstance(entries, str) else (entries or [])
+    if not isinstance(parsed, list):
+        frappe.throw("Format entries tidak valid.")
+
+    saved_count = 0
+    for e in parsed:
+        if not isinstance(e, dict):
+            continue
+        item_code = (e.get("item_code") or "").strip()
+        if not item_code:
+            continue
+
+        raw_real = e.get("real_stock")
+        has_real = 0 if (raw_real is None or str(raw_real).strip() == "") else 1
+        real_val = flt(raw_real) if has_real else 0.0
+        dmg_val = flt(e.get("damaged_qty") or 0)
+        waste_val = flt(e.get("wasted_qty") or 0)
+        notes_val = (e.get("notes") or "").strip()
+
+        existing_name = frappe.db.get_value(
+            "Branch Daily Stock",
+            {
+                "posting_date": posting_date,
+                "pos_profile": pos_profile,
+                "item_code": item_code,
+            },
+            "name",
+        )
+        if existing_name:
+            doc = frappe.get_doc("Branch Daily Stock", existing_name)
+            doc.real_stock = real_val
+            doc.has_real_stock = has_real
+            doc.damaged_qty = dmg_val
+            doc.wasted_qty = waste_val
+            doc.notes = notes_val
+            doc.save(ignore_permissions=True)
+            saved_count += 1
+        elif has_real or dmg_val > 0 or waste_val > 0 or notes_val:
+            doc = frappe.get_doc(
+                {
+                    "doctype": "Branch Daily Stock",
+                    "posting_date": posting_date,
+                    "pos_profile": pos_profile,
+                    "item_code": item_code,
+                    "real_stock": real_val,
+                    "has_real_stock": has_real,
+                    "damaged_qty": dmg_val,
+                    "wasted_qty": waste_val,
+                    "notes": notes_val,
+                }
+            )
+            doc.insert(ignore_permissions=True)
+            saved_count += 1
+
+    frappe.db.commit()
+    return {
+        "status": "saved",
+        "count": saved_count,
+        "posting_date": posting_date,
+        "pos_profile": pos_profile,
+    }

@@ -1,0 +1,217 @@
+{
+ "actions": [],
+ "autoname": "QR-ORD-.YYYY.-.#####",
+ "creation": "2026-12-28 21:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "qr_channel",
+  "pos_profile",
+  "warehouse",
+  "channel_type",
+  "table_no",
+  "order_source",
+  "column_break_1",
+  "guest_name",
+  "guest_phone",
+  "client_cid",
+  "resolved_customer",
+  "status",
+  "accepted_by",
+  "accepted_on",
+  "grand_total",
+  "section_break_notes",
+  "order_note",
+  "reject_reason",
+  "section_break_items",
+  "items"
+ ],
+ "fields": [
+  {
+   "fieldname": "qr_channel",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "QR Channel",
+   "options": "POS QR Channel",
+   "reqd": 1
+  },
+  {
+   "fieldname": "pos_profile",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Cabang (POS Profile)",
+   "options": "POS Profile",
+   "reqd": 1
+  },
+  {
+   "fieldname": "warehouse",
+   "fieldtype": "Link",
+   "label": "Warehouse",
+   "options": "Warehouse",
+   "reqd": 1
+  },
+  {
+   "fieldname": "channel_type",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Tipe Channel"
+  },
+  {
+   "fieldname": "table_no",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Nomor Meja"
+  },
+  {
+   "fieldname": "order_source",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Sumber Order"
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "guest_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Nama Pemesan",
+   "reqd": 1
+  },
+  {
+   "fieldname": "guest_phone",
+   "fieldtype": "Data",
+   "label": "No. WhatsApp"
+  },
+  {
+   "fieldname": "client_cid",
+   "fieldtype": "Small Text",
+   "hidden": 1,
+   "label": "Client Device ID(s)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "resolved_customer",
+   "fieldtype": "Link",
+   "label": "Customer",
+   "options": "Customer",
+   "reqd": 1
+  },
+  {
+   "default": "Pending Cashier",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "Pending Cashier\nAccepted\nRejected"
+  },
+  {
+   "fieldname": "accepted_by",
+   "fieldtype": "Link",
+   "label": "Diterima Oleh",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "accepted_on",
+   "fieldtype": "Datetime",
+   "label": "Waktu Diterima",
+   "read_only": 1
+  },
+  {
+   "fieldname": "grand_total",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Grand Total"
+  },
+  {
+   "fieldname": "section_break_notes",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "order_note",
+   "fieldtype": "Small Text",
+   "label": "Catatan Pesanan"
+  },
+  {
+   "fieldname": "reject_reason",
+   "fieldtype": "Small Text",
+   "label": "Alasan Tolak"
+  },
+  {
+   "fieldname": "section_break_items",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "items",
+   "fieldtype": "Table",
+   "label": "Items",
+   "options": "POS QR Order Item",
+   "reqd": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-28 21:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Custom ERP",
+ "name": "POS QR Order",
+ "naming_rule": "Expression (old style)",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Accounts Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Sales User",
+   "write": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Accounts User",
+   "write": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

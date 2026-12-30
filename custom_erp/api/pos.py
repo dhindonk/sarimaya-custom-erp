@@ -248,12 +248,24 @@ def custom_get_products(
     for row in bundle_rows:
         bundle_map.setdefault(row.bundle_item, []).append(row)
 
+    branch_disabled = set()
+    if pos_profile:
+        branch_disabled = set(
+            frappe.get_all(
+                "Branch Menu Status",
+                filters={"pos_profile": pos_profile, "is_disabled": 1},
+                pluck="item_code",
+            )
+        )
+
     branch_names = _get_branch_names()
     all_categories = set()
     final_products = []
 
     for p in products:
         item_code = p["item_code"]
+        if item_code in branch_disabled:
+            continue
         clean_group = _clean_item_group(
             p["item_group"], branch_names=branch_names, override=p.get("custom_display_category")
         )
