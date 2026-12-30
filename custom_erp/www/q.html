@@ -54,8 +54,8 @@
       -webkit-tap-highlight-color: transparent;
     }
 
-    /* Thin modern scrollbars */
-    html, body, .cats-scroll {
+    /* Thin modern scrollbars (hidden on horizontal category rail) */
+    html, body {
       scrollbar-width: thin;
       scrollbar-color: rgba(28, 31, 29, 0.18) transparent;
     }
@@ -143,15 +143,23 @@
     }
     .hdr-group-btn {
       min-height: 38px;
-      padding: 0 13px;
+      padding: 0 12px;
       border-radius: var(--r-pill);
-      border: 1px solid var(--accent);
-      background: var(--surface);
-      color: var(--accent);
+      border: 1px solid var(--line);
+      background: transparent;
+      color: var(--ink);
       font-size: var(--fs-sm);
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .hdr-group-btn:hover {
+      background: var(--surface);
+      border-color: var(--muted);
     }
     .group-bar {
       margin: 0 var(--s-4) var(--s-2);
@@ -293,11 +301,11 @@
     .hdr-orders-btn {
       position: relative;
       min-height: 38px;
-      padding: 0 14px;
+      padding: 0 15px;
       border-radius: var(--r-pill);
-      border: 1px solid var(--line);
-      background: var(--surface);
-      color: var(--ink);
+      border: 1px solid var(--ink);
+      background: var(--ink);
+      color: var(--surface);
       font-size: var(--fs-sm);
       font-weight: 600;
       cursor: pointer;
@@ -434,6 +442,11 @@
       margin-left: calc(var(--s-4) * -1);
       margin-right: calc(var(--s-4) * -1);
       padding: 2px var(--s-4) 6px;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    .cats-scroll::-webkit-scrollbar {
+      display: none;
     }
     .cats {
       display: inline-flex;
@@ -500,6 +513,12 @@
       height: 100%;
       object-fit: cover;
       display: block;
+    }
+    .dish-media.has-img {
+      cursor: zoom-in;
+    }
+    .dish-media.has-img:active {
+      transform: scale(0.97);
     }
     .dish-body {
       display: flex;
@@ -585,6 +604,30 @@
       font-weight: 700;
       color: var(--ink);
       display: inline-block;
+    }
+    .qty-input {
+      width: 38px;
+      height: 30px;
+      padding: 0 2px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      text-align: center;
+      font-size: var(--fs-body);
+      font-weight: 700;
+      color: var(--ink);
+      -moz-appearance: textfield;
+      appearance: textfield;
+    }
+    .qty-input::-webkit-outer-spin-button,
+    .qty-input::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    .qty-input:focus {
+      outline: none;
+      background: var(--surface);
+      box-shadow: inset 0 0 0 1.5px var(--accent);
     }
     .dish-note-wrap { margin-top: 10px; }
     .note-input {
@@ -752,6 +795,24 @@
       font-weight: 600;
       color: var(--muted);
     }
+    .panel-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .btn-clear-cart {
+      border: 0;
+      background: transparent;
+      padding: 4px 8px;
+      border-radius: var(--r-pill);
+      font-size: var(--fs-sm);
+      font-weight: 600;
+      color: var(--danger);
+      cursor: pointer;
+    }
+    .btn-clear-cart:hover {
+      background: var(--danger-soft);
+    }
 
     /* Active Order Status Cards */
     .order-card {
@@ -850,7 +911,12 @@
       color: var(--ink);
       transition: border-color 0.16s ease, background-color 0.16s ease;
     }
-    .field textarea { min-height: 70px; resize: vertical; }
+    .field textarea {
+      min-height: 70px;
+      max-height: 120px;
+      overflow-y: auto;
+      resize: vertical;
+    }
     .field input:focus,
     .field textarea:focus {
       outline: none;
@@ -1268,6 +1334,43 @@
       font-weight: 600;
       cursor: pointer;
     }
+
+    /* Image Lightbox Preview */
+    .img-preview-dialog {
+      width: 100%;
+      max-width: 400px;
+      background: var(--surface);
+      border-radius: var(--r-card);
+      padding: 14px;
+      box-shadow: var(--shadow-float);
+    }
+    .img-preview-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .img-preview-title {
+      margin: 0;
+      font-size: var(--fs-title);
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .img-preview-price {
+      font-size: var(--fs-sm);
+      font-weight: 600;
+      color: var(--accent);
+      margin-top: 2px;
+    }
+    .img-preview-img {
+      width: 100%;
+      max-height: 62svh;
+      object-fit: cover;
+      border-radius: var(--r-media);
+      display: block;
+      background: var(--bg);
+    }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         transition-duration: 0.01ms !important;
@@ -1324,7 +1427,10 @@
           <p class="hdr-branch"><span class="hdr-loc-text" id="hdr-loc"></span> - Cabang {{ branch_label }}</p>
         </div>
         <div class="hdr-actions">
-          <button type="button" class="hdr-group-btn hidden" id="hdr-group-btn">Pesan bareng</button>
+          <button type="button" class="hdr-group-btn hidden" id="hdr-group-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51l6.83 3.98M15.41 6.51l-6.82 3.98"/></svg>
+            <span>Pesan bareng</span>
+          </button>
           <button type="button" class="hdr-orders-btn hidden" id="hdr-orders-btn">
             <span>Pesanan</span>
             <span class="hdr-orders-badge num" id="hdr-orders-cnt">0</span>
@@ -1424,7 +1530,10 @@
         <section class="panel" id="cart-items-panel">
           <h3 class="panel-title">
             <span>Pesanan di keranjang</span>
-            <span class="panel-count" id="cart-items-count">0 item</span>
+            <span class="panel-actions">
+              <button type="button" class="btn-clear-cart hidden" id="btn-clear-cart">Kosongkan</button>
+              <span class="panel-count" id="cart-items-count">0 item</span>
+            </span>
           </h3>
           <div id="cart-items-list"></div>
         </section>
@@ -1596,6 +1705,21 @@
         <input type="file" accept="image/*" capture="environment" id="qr-scan-file" class="hidden" />
         <button type="button" class="qr-scan-photo-btn" id="btn-qr-photo">Ambil foto QR</button>
       </div>
+    </div>
+  </div>
+
+  <div class="grp-backdrop hidden" id="img-preview-backdrop" aria-hidden="true">
+    <div class="img-preview-dialog" role="dialog" aria-modal="true" aria-labelledby="img-preview-title">
+      <div class="img-preview-head">
+        <div>
+          <h3 class="img-preview-title" id="img-preview-title"></h3>
+          <div class="img-preview-price num" id="img-preview-price"></div>
+        </div>
+        <button type="button" class="grp-close" id="img-preview-close" aria-label="Tutup foto">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <img id="img-preview-img" class="img-preview-img" src="" alt="" />
     </div>
   </div>
 
@@ -2147,8 +2271,14 @@
       let toastTimer = null;
       let toastTl = null;
       const cartItemsPanel = document.getElementById("cart-items-panel");
+      const btnClearCart = document.getElementById("btn-clear-cart");
       const cartItemsCount = document.getElementById("cart-items-count");
       const cartItemsList = document.getElementById("cart-items-list");
+      const imgPreviewBackdrop = document.getElementById("img-preview-backdrop");
+      const imgPreviewClose = document.getElementById("img-preview-close");
+      const imgPreviewImg = document.getElementById("img-preview-img");
+      const imgPreviewTitle = document.getElementById("img-preview-title");
+      const imgPreviewPrice = document.getElementById("img-preview-price");
       const checkoutForm = document.getElementById("checkout-form");
       const checkoutFormPanel = document.getElementById("checkout-form-panel");
       const paymentPanel = document.getElementById("payment-panel");
@@ -2204,7 +2334,7 @@
             if (prodMap[code] && val && val.qty > 0) {
               cart[code] = {
                 product: prodMap[code],
-                qty: Math.min(99, parseInt(val.qty, 10) || 1),
+                qty: Math.min(999, parseInt(val.qty, 10) || 1),
                 note: String(val.note || "").slice(0, 200),
               };
             }
@@ -2480,7 +2610,7 @@
         }
         return `<div class="stepper">
           <button type="button" class="btn-step" data-action="dec" data-code="${esc(code)}" aria-label="Kurangi">${ICON_MINUS}</button>
-          <span class="qty-val num">${qty}</span>
+          <input type="number" inputmode="numeric" min="0" max="999" class="qty-input num" data-qty-code="${esc(code)}" value="${qty}" aria-label="Jumlah pesanan" />
           <button type="button" class="btn-step plus" data-action="inc" data-code="${esc(code)}" aria-label="Tambah">${ICON_PLUS}</button>
         </div>`;
       }
@@ -2725,14 +2855,61 @@
         }, 250);
       }
 
-      function mutateCart(code, delta) {
+      function setCartQty(code, nextQty) {
         const prod = products.find((x) => x.item_code === code);
         if (!prod) return;
-        if (!cart[code]) cart[code] = { product: prod, qty: 0, note: "" };
-        cart[code].qty = Math.min(999, cart[code].qty + delta);
-        if (cart[code].qty <= 0) delete cart[code];
+        const clamped = Math.max(0, Math.min(999, parseInt(nextQty, 10) || 0));
+        if (clamped <= 0) {
+          delete cart[code];
+        } else {
+          if (!cart[code]) cart[code] = { product: prod, qty: 0, note: "" };
+          cart[code].qty = clamped;
+        }
         saveCartStorage();
         pushGroupItemChange(code);
+      }
+
+      function mutateCart(code, delta) {
+        const cur = cart[code] ? cart[code].qty : 0;
+        setCartQty(code, cur + delta);
+      }
+
+      function clearAllCart() {
+        const myCodes = Object.keys(cart);
+        if (!myCodes.length) return;
+        myCodes.forEach((code) => {
+          delete cart[code];
+          if (inGroupMode()) pushGroupItemChange(code);
+        });
+        saveCartStorage();
+        renderProducts();
+        updateCartDock(false);
+        if (activeScreen === "cart") renderCartScreen();
+        showToast("Keranjang dikosongkan.", false);
+      }
+
+      function openImgPreview(code) {
+        const p = products.find((x) => x.item_code === code);
+        if (!p || !p.image_url || !imgPreviewBackdrop) return;
+        imgPreviewImg.src = p.image_url;
+        imgPreviewImg.alt = p.item_name || "";
+        imgPreviewTitle.textContent = p.item_name || "";
+        imgPreviewPrice.textContent = rupiah(p.selling_price);
+        imgPreviewBackdrop.classList.remove("hidden");
+        imgPreviewBackdrop.setAttribute("aria-hidden", "false");
+        if (canAnimate()) {
+          const dlg = imgPreviewBackdrop.querySelector(".img-preview-dialog");
+          if (dlg) {
+            gsap.fromTo(dlg, { scale: 0.94, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.2, ease: "power2.out" });
+          }
+        }
+      }
+
+      function closeImgPreview() {
+        if (!imgPreviewBackdrop) return;
+        imgPreviewBackdrop.classList.add("hidden");
+        imgPreviewBackdrop.setAttribute("aria-hidden", "true");
+        if (imgPreviewImg) imgPreviewImg.src = "";
       }
 
       function updateDishRow(code) {
@@ -2746,12 +2923,12 @@
         if (ctrlEl) {
           ctrlEl.innerHTML = dishCtrlHtml(code, qty);
           if (qty > 0 && canAnimate()) {
-            const qtySpan = ctrlEl.querySelector(".qty-val");
-            if (qtySpan) {
+            const qtyEl = ctrlEl.querySelector(".qty-input");
+            if (qtyEl) {
               gsap.fromTo(
-                qtySpan,
-                { scale: 1.28 },
-                { scale: 1, duration: 0.24, ease: "back.out(2.2)", overwrite: "auto" }
+                qtyEl,
+                { scale: 1.24 },
+                { scale: 1, duration: 0.22, ease: "back.out(2.2)", overwrite: "auto" }
               );
             }
           }
@@ -2785,8 +2962,11 @@
             const note = entry ? entry.note : "";
             const initial = (p.item_name || "S").trim().charAt(0).toUpperCase();
             const imgHtml = p.image_url
-              ? `<img src="${esc(p.image_url)}" alt="${esc(p.item_name)}" width="82" height="82" loading="lazy" onerror="this.remove();" />`
+              ? `<img src="${esc(p.image_url)}" alt="${esc(p.item_name)}" width="82" height="82" loading="lazy" onerror="this.closest('.dish-media').classList.remove('has-img');this.remove();" />`
               : esc(initial);
+            const mediaAttrs = p.image_url
+              ? `class="dish-media has-img" role="button" tabindex="0" data-preview-code="${esc(p.item_code)}" aria-label="Perbesar foto ${esc(p.item_name)}"`
+              : `class="dish-media"`;
             const metaText =
               orderMode === "preorder" && !p.in_stock
                 ? `${esc(p.item_group || "")}${p.item_group ? " - " : ""}Pre-order`
@@ -2794,7 +2974,7 @@
 
             return `<article class="dish" data-dish-code="${esc(p.item_code)}">
               <div class="dish-row">
-                <div class="dish-media">${imgHtml}</div>
+                <div ${mediaAttrs}>${imgHtml}</div>
                 <div class="dish-body">
                   <div>
                     <h2 class="dish-name">${esc(p.item_name)}</h2>
@@ -2830,11 +3010,46 @@
       }
 
       menuListEl.addEventListener("click", (e) => {
+        const previewEl = e.target.closest("[data-preview-code]");
+        if (previewEl && previewEl.classList.contains("has-img")) {
+          openImgPreview(previewEl.getAttribute("data-preview-code"));
+          return;
+        }
         const btn = e.target.closest("[data-action]");
         if (!btn) return;
         const code = btn.getAttribute("data-code");
         const delta = btn.getAttribute("data-action") === "inc" ? 1 : -1;
         mutateCart(code, delta);
+        updateDishRow(code);
+        updateCartDock(true);
+      });
+
+      menuListEl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          const previewEl = e.target.closest("[data-preview-code]");
+          if (previewEl && previewEl.classList.contains("has-img")) {
+            e.preventDefault();
+            openImgPreview(previewEl.getAttribute("data-preview-code"));
+            return;
+          }
+        }
+        const qtyInp = e.target.closest("[data-qty-code]");
+        if (qtyInp && e.key === "Enter") {
+          e.preventDefault();
+          qtyInp.blur();
+        }
+      });
+
+      menuListEl.addEventListener("focusin", (e) => {
+        const qtyInp = e.target.closest("[data-qty-code]");
+        if (qtyInp) qtyInp.select();
+      });
+
+      menuListEl.addEventListener("change", (e) => {
+        const qtyInp = e.target.closest("[data-qty-code]");
+        if (!qtyInp) return;
+        const code = qtyInp.getAttribute("data-qty-code");
+        setCartQty(code, qtyInp.value);
         updateDishRow(code);
         updateCartDock(true);
       });
@@ -2920,6 +3135,9 @@
           ? "Pre-order"
           : "Keranjang";
         cartItemsCount.textContent = `${count} item`;
+        if (btnClearCart) {
+          btnClearCart.classList.toggle("hidden", Object.keys(cart).length === 0);
+        }
         footerTotal.textContent = rupiah(total);
 
         fPhoneReq.classList.toggle("hidden", !isExternal);
@@ -2961,7 +3179,7 @@
                         it.is_mine
                           ? `<div class="stepper">
                               <button type="button" class="btn-step" data-cart-act="dec" data-code="${esc(it.item_code)}" aria-label="Kurangi">${ICON_MINUS}</button>
-                              <span class="qty-val num">${it.qty}</span>
+                              <input type="number" inputmode="numeric" min="0" max="999" class="qty-input num" data-cart-qty="${esc(it.item_code)}" value="${it.qty}" aria-label="Jumlah pesanan" />
                               <button type="button" class="btn-step plus" data-cart-act="inc" data-code="${esc(it.item_code)}" aria-label="Tambah">${ICON_PLUS}</button>
                             </div>`
                           : `<span class="qty-val num">${it.qty}x</span>`
@@ -3011,7 +3229,7 @@
                     </div>
                     <div class="stepper">
                       <button type="button" class="btn-step" data-cart-act="dec" data-code="${esc(e.product.item_code)}" aria-label="Kurangi">${ICON_MINUS}</button>
-                      <span class="qty-val num">${e.qty}</span>
+                      <input type="number" inputmode="numeric" min="0" max="999" class="qty-input num" data-cart-qty="${esc(e.product.item_code)}" value="${e.qty}" aria-label="Jumlah pesanan" />
                       <button type="button" class="btn-step plus" data-cart-act="inc" data-code="${esc(e.product.item_code)}" aria-label="Tambah">${ICON_PLUS}</button>
                     </div>
                   </div>
@@ -3035,6 +3253,31 @@
         mutateCart(code, delta);
         renderCartScreen();
       });
+
+      cartItemsList.addEventListener("focusin", (e) => {
+        const qtyInp = e.target.closest("[data-cart-qty]");
+        if (qtyInp) qtyInp.select();
+      });
+
+      cartItemsList.addEventListener("keydown", (e) => {
+        const qtyInp = e.target.closest("[data-cart-qty]");
+        if (qtyInp && e.key === "Enter") {
+          e.preventDefault();
+          qtyInp.blur();
+        }
+      });
+
+      cartItemsList.addEventListener("change", (e) => {
+        const qtyInp = e.target.closest("[data-cart-qty]");
+        if (!qtyInp) return;
+        const code = qtyInp.getAttribute("data-cart-qty");
+        setCartQty(code, qtyInp.value);
+        renderCartScreen();
+      });
+
+      if (btnClearCart) {
+        btnClearCart.addEventListener("click", clearAllCart);
+      }
 
       cartItemsList.addEventListener("input", (e) => {
         const inp = e.target.closest("[data-cart-note]");
@@ -3416,6 +3659,24 @@
       grpClose.addEventListener("click", closeGroupModal);
       grpBackdrop.addEventListener("click", (e) => {
         if (e.target === grpBackdrop) closeGroupModal();
+      });
+      if (imgPreviewClose) imgPreviewClose.addEventListener("click", closeImgPreview);
+      if (imgPreviewBackdrop) {
+        imgPreviewBackdrop.addEventListener("click", (e) => {
+          if (e.target === imgPreviewBackdrop) closeImgPreview();
+        });
+      }
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && imgPreviewBackdrop && !imgPreviewBackdrop.classList.contains("hidden")) {
+          closeImgPreview();
+        }
+      });
+      document.addEventListener("pointerdown", (e) => {
+        const active = document.activeElement;
+        if (!active || (active.tagName !== "INPUT" && active.tagName !== "TEXTAREA")) return;
+        if (e.target === active) return;
+        if (e.target.closest("input, textarea, select, label, #search-clear, [data-action], [data-cart-act]")) return;
+        active.blur();
       });
       btnBackMenu.addEventListener("click", () => switchScreen("menu"));
       btnOrdersBack.addEventListener("click", () => switchScreen("menu"));

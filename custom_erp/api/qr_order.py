@@ -1248,14 +1248,21 @@ def custom_submit_qr_group_order(
 
 @frappe.whitelist(allow_guest=True)
 def custom_qr_group_svg(qr_token, group_code):
+    from werkzeug.wrappers import Response
+
     channel, _ = _get_channel_and_profile(qr_token, require_active=False)
     group = _load_group_or_throw(channel.qr_token, group_code)
     share_url = f"{get_public_order_url(channel.qr_token)}?grp={group['group_code']}"
     svg = _render_qr_svg(share_url)
-    frappe.local.response.filename = f"qr_group_{group['group_code']}.svg"
-    frappe.local.response.filecontent = svg.encode("utf-8")
-    frappe.local.response.type = "binary"
-    frappe.local.response.content_type = "image/svg+xml"
+    return Response(
+        svg,
+        status=200,
+        mimetype="image/svg+xml",
+        headers={
+            "Content-Disposition": f'inline; filename="qr_group_{group["group_code"]}.svg"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @frappe.whitelist(allow_guest=True)
