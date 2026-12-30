@@ -2066,18 +2066,13 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
                         if rc != norm_code
                     )
                 branch_stocks[bp_name] = flt(b_qty)
-                b_sle = flt(data["branch_sle_out"].get(bp_name, 0.0))
                 b_used = flt(data["branch_used"].get(bp_name, 0.0))
-                branch_out[bp_name] = b_sle if b_sle > 0 else b_used
+                branch_out[bp_name] = b_used
 
         opening_stock = flt(data["opening_stock"])
         qty_used = flt(data["qty_used"])
         stock_in = flt(data["stock_in"])
-        sle_out = flt(data["stock_out"])
-        if branches_meta:
-            stock_out = sum(branch_out.values())
-        else:
-            stock_out = sle_out if sle_out > 0 else qty_used
+        stock_out = qty_used
         system_stock = flt(opening_stock + stock_in - stock_out)
 
         bds = bds_map.get(norm_code) or {

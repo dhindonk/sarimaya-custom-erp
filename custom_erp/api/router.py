@@ -44,6 +44,8 @@ LEGACY_METHOD_MAP = {
     "custom_regenerate_qr_token": "custom_erp.api.qr_order.custom_regenerate_qr_token",
     "custom_download_qr_sticker": "custom_erp.api.qr_order.custom_download_qr_sticker",
     "custom_download_qr_stickers_bulk": "custom_erp.api.qr_order.custom_download_qr_stickers_bulk",
+    "custom_download_qr_menu_pdf": "custom_erp.api.qr_order.custom_download_qr_menu_pdf",
+    "custom_rescan_qr_session": "custom_erp.api.qr_order.custom_rescan_qr_session",
     "custom_create_qr_group": "custom_erp.api.qr_order.custom_create_qr_group",
     "custom_get_qr_group": "custom_erp.api.qr_order.custom_get_qr_group",
     "custom_update_qr_group_item": "custom_erp.api.qr_order.custom_update_qr_group_item",

@@ -43,6 +43,7 @@ def main():
 
     from custom_erp.api.firebase_rtdb import branch_slug_from_warehouse
     from custom_erp.api.qr_order import (
+        _build_qr_menu_pdf_html,
         _build_qr_sticker_html,
         _build_qr_stickers_pdf_html,
         _build_rtdb_payload,
@@ -166,7 +167,28 @@ def main():
     sample_rows.sort(key=_natural_table_sort_key)
     assert [r["name"] for r in sample_rows] == ["QRC-1", "QRC-2", "QRC-3"]
 
-    # 6. JSON fixture & DocType validation
+    # 6. Shareable Menu PDF HTML builder
+    menu_html = _build_qr_menu_pdf_html(
+        company="Imah Bancakan Sarimaya",
+        branch="Merdeka",
+        categories=["Ayam", "Minuman"],
+        products=[
+            {"item_group": "Ayam", "item_name": "Ayam Bakar", "selling_price": 25000},
+            {"item_group": "Minuman", "item_name": "Es Teh", "selling_price": 6000},
+        ],
+        order_url="https://example.com/q/abc123",
+        qr_svg="<svg viewBox='0 0 10 10'></svg>",
+    )
+    assert "Imah Bancakan Sarimaya" in menu_html
+    assert "Cabang Merdeka" in menu_html
+    assert "Daftar Menu" in menu_html
+    assert "Ayam Bakar" in menu_html
+    assert "Rp 25.000" in menu_html
+    assert "Es Teh" in menu_html
+    assert "Rp 6.000" in menu_html
+    assert menu_html.index("Ayam") < menu_html.index("Minuman")
+
+    # 7. JSON fixture & DocType validation
     json_paths = [
         "custom_erp/fixtures/custom_field.json",
         "custom_erp/custom_erp/doctype/pos_qr_channel/pos_qr_channel.json",

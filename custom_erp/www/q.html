@@ -141,7 +141,7 @@
       gap: 8px;
       flex-shrink: 0;
     }
-    .hdr-group-btn {
+    .hdr-share-btn {
       min-height: 38px;
       padding: 0 12px;
       border-radius: var(--r-pill);
@@ -155,11 +155,45 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      transition: background-color 0.15s ease, border-color 0.15s ease;
+      transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
     }
-    .hdr-group-btn:hover {
+    .hdr-share-btn:hover {
       background: var(--surface);
       border-color: var(--muted);
+    }
+    .hdr-share-btn:disabled {
+      opacity: 0.6;
+      cursor: progress;
+    }
+    .confirm-msg {
+      margin: 0 0 18px;
+      font-size: var(--fs-body);
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .confirm-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .btn-secondary-pill,
+    .btn-danger-pill {
+      min-height: 44px;
+      padding: 0 16px;
+      border-radius: var(--r-pill);
+      font-size: var(--fs-sm);
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-secondary-pill {
+      border: 1px solid var(--line);
+      background: var(--bg);
+      color: var(--ink);
+    }
+    .btn-danger-pill {
+      border: 0;
+      background: var(--danger);
+      color: var(--surface);
     }
     .group-bar {
       margin: 0 var(--s-4) var(--s-2);
@@ -790,6 +824,15 @@
       justify-content: space-between;
       gap: var(--s-2);
     }
+    .cart-panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--s-2);
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--line);
+    }
     .panel-count {
       font-size: var(--fs-sm);
       font-weight: 600;
@@ -888,7 +931,7 @@
     .field { margin-bottom: var(--s-3); }
     .field:last-child { margin-bottom: 0; }
     .field label {
-      display: block;
+      display: inline-block;
       font-size: var(--fs-sm);
       font-weight: 600;
       margin-bottom: 6px;
@@ -1427,9 +1470,9 @@
           <p class="hdr-branch"><span class="hdr-loc-text" id="hdr-loc"></span> - Cabang {{ branch_label }}</p>
         </div>
         <div class="hdr-actions">
-          <button type="button" class="hdr-group-btn hidden" id="hdr-group-btn">
+          <button type="button" class="hdr-share-btn" id="hdr-share-btn">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51l6.83 3.98M15.41 6.51l-6.82 3.98"/></svg>
-            <span>Pesan bareng</span>
+            <span>Share Menu</span>
           </button>
           <button type="button" class="hdr-orders-btn hidden" id="hdr-orders-btn">
             <span>Pesanan</span>
@@ -1437,14 +1480,6 @@
           </button>
         </div>
       </header>
-
-      <div id="group-bar" class="group-bar hidden">
-        <div class="group-bar-info">Pesan bareng - Grup <span class="group-bar-code" id="group-bar-code"></span></div>
-        <div class="group-bar-actions">
-          <button type="button" class="btn-chip-sm primary" id="btn-group-qr">QR Teman</button>
-          <button type="button" class="btn-chip-sm" id="btn-group-leave">Keluar</button>
-        </div>
-      </div>
 
       <main>
         <div id="external-tabs" class="mode-switch hidden" role="tablist" aria-label="Tipe pesanan">
@@ -1528,13 +1563,10 @@
 
         <!-- Current Cart Items -->
         <section class="panel" id="cart-items-panel">
-          <h3 class="panel-title">
-            <span>Pesanan di keranjang</span>
-            <span class="panel-actions">
-              <button type="button" class="btn-clear-cart hidden" id="btn-clear-cart">Kosongkan</button>
-              <span class="panel-count" id="cart-items-count">0 item</span>
-            </span>
-          </h3>
+          <div class="cart-panel-head hidden" id="cart-panel-head">
+            <span class="panel-count" id="cart-items-count">0 item</span>
+            <button type="button" class="btn-clear-cart" id="btn-clear-cart">Kosongkan</button>
+          </div>
           <div id="cart-items-list"></div>
         </section>
 
@@ -1674,15 +1706,19 @@
   </div>
   {% endif %}
 
-  <div class="grp-backdrop hidden" id="grp-backdrop" aria-hidden="true">
-    <div class="grp-dialog" role="dialog" aria-modal="true" aria-labelledby="grp-dialog-title">
+  <div class="grp-backdrop hidden" id="confirm-backdrop" aria-hidden="true">
+    <div class="grp-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-msg">
       <div class="grp-hdr">
-        <h3 id="grp-dialog-title">Pesan bareng</h3>
-        <button type="button" class="grp-close" id="grp-close" aria-label="Tutup">
+        <h3 id="confirm-title">Hapus menu?</h3>
+        <button type="button" class="grp-close" id="confirm-close" aria-label="Tutup">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
       </div>
-      <div id="grp-modal-body"></div>
+      <p class="confirm-msg" id="confirm-msg"></p>
+      <div class="confirm-actions">
+        <button type="button" class="btn-secondary-pill" id="confirm-cancel">Batal</button>
+        <button type="button" class="btn-danger-pill" id="confirm-ok">Hapus</button>
+      </div>
     </div>
   </div>
 
@@ -1839,6 +1875,20 @@
         qrHandlingResult = true;
         setQrHint("QR terbaca, membuka menu...", false);
         await stopQrCamera();
+        const match = target.match(/^\/q\/([^/?#]+)/);
+        if (match && match[1]) {
+          try {
+            await fetch("/api/method/custom_rescan_qr_session", {
+              method: "POST",
+              credentials: "same-origin",
+              headers: {
+                "Content-Type": "application/json",
+                "X-Frappe-CSRF-Token": CSRF_TOKEN,
+              },
+              body: JSON.stringify({ qr_token: decodeURIComponent(match[1]) }),
+            });
+          } catch (_) {}
+        }
         if (window.location.pathname + window.location.search === target) {
           window.location.reload();
         } else {
@@ -2140,12 +2190,6 @@
       const ORDERS_STORAGE_KEY = `sarimaya_orders_${QR_TOKEN}`;
       const isExternal = CHANNEL.channel_type === "External";
       const urlParams = new URLSearchParams(window.location.search);
-      const MEMBER_NAME_KEY = `sarimaya_member_${QR_TOKEN}`;
-      let groupCode = (urlParams.get("grp") || "").trim().toUpperCase();
-      let groupState = null;
-      let groupPollTimer = null;
-      let memberName = "";
-      try { memberName = sessionStorage.getItem(MEMBER_NAME_KEY) || ""; } catch (_) {}
 
       function newClientOrderId() {
         if (window.crypto && typeof window.crypto.randomUUID === "function") {
@@ -2180,15 +2224,14 @@
       const receiptSecEl = document.getElementById("receipt-sec");
       let receiptCountdownTimer = null;
       const hdrLoc = document.getElementById("hdr-loc");
-      const hdrGroupBtn = document.getElementById("hdr-group-btn");
-      const groupBar = document.getElementById("group-bar");
-      const groupBarCode = document.getElementById("group-bar-code");
-      const btnGroupQr = document.getElementById("btn-group-qr");
-      const btnGroupLeave = document.getElementById("btn-group-leave");
-      const grpBackdrop = document.getElementById("grp-backdrop");
-      const grpDialogTitle = document.getElementById("grp-dialog-title");
-      const grpClose = document.getElementById("grp-close");
-      const grpModalBody = document.getElementById("grp-modal-body");
+      const hdrShareBtn = document.getElementById("hdr-share-btn");
+      const confirmBackdrop = document.getElementById("confirm-backdrop");
+      const confirmTitleEl = document.getElementById("confirm-title");
+      const confirmMsgEl = document.getElementById("confirm-msg");
+      const confirmCloseBtn = document.getElementById("confirm-close");
+      const confirmCancelBtn = document.getElementById("confirm-cancel");
+      const confirmOkBtn = document.getElementById("confirm-ok");
+      let confirmCallbacks = null;
       const hdrOrdersBtn = document.getElementById("hdr-orders-btn");
       const hdrOrdersCnt = document.getElementById("hdr-orders-cnt");
 
@@ -2203,12 +2246,43 @@
       const sessionStartedAt = Date.now();
       let sessionExpired = false;
 
+      function openConfirmModal(opts) {
+        if (!confirmBackdrop) {
+          if (opts && opts.onConfirm) opts.onConfirm();
+          return;
+        }
+        confirmTitleEl.textContent = opts.title || "Konfirmasi";
+        confirmMsgEl.textContent = opts.message || "";
+        confirmOkBtn.textContent = opts.confirmLabel || "Hapus";
+        confirmCallbacks = {
+          onConfirm: opts.onConfirm || null,
+          onCancel: opts.onCancel || null,
+        };
+        confirmBackdrop.classList.remove("hidden");
+        confirmBackdrop.setAttribute("aria-hidden", "false");
+        if (canAnimate()) {
+          const dlg = confirmBackdrop.querySelector(".grp-dialog");
+          if (dlg) {
+            gsap.fromTo(dlg, { y: 12, scale: 0.96, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.18, ease: "power2.out" });
+          }
+        }
+      }
+
+      function closeConfirmModal(confirmed) {
+        if (!confirmBackdrop) return;
+        const cbs = confirmCallbacks;
+        confirmCallbacks = null;
+        confirmBackdrop.classList.add("hidden");
+        confirmBackdrop.setAttribute("aria-hidden", "true");
+        if (confirmed && cbs && cbs.onConfirm) cbs.onConfirm();
+        else if (!confirmed && cbs && cbs.onCancel) cbs.onCancel();
+      }
+
       function lockTableSession(customTitle, customText) {
         if (isExternal) return;
         sessionExpired = true;
         if (customTitle && sessionExpiredTitle) sessionExpiredTitle.textContent = customTitle;
         if (customText && sessionExpiredText) sessionExpiredText.textContent = customText;
-        stopGroupPolling();
         stopReceiptCountdown();
         if (activeOrdersPoll) {
           clearInterval(activeOrdersPoll);
@@ -2222,9 +2296,8 @@
         cartDockWrap.classList.add("hidden");
         cartFooter.classList.add("hidden");
         if (bottomScrim) bottomScrim.classList.add("hidden");
-        hdrGroupBtn.classList.add("hidden");
-        groupBar.classList.add("hidden");
-        closeGroupModal();
+        if (hdrShareBtn) hdrShareBtn.classList.add("hidden");
+        closeConfirmModal(false);
         sessionExpiredCard.classList.remove("hidden");
       }
 
@@ -2271,6 +2344,7 @@
       let toastTimer = null;
       let toastTl = null;
       const cartItemsPanel = document.getElementById("cart-items-panel");
+      const cartPanelHead = document.getElementById("cart-panel-head");
       const btnClearCart = document.getElementById("btn-clear-cart");
       const cartItemsCount = document.getElementById("cart-items-count");
       const cartItemsList = document.getElementById("cart-items-list");
@@ -2390,20 +2464,31 @@
           return;
         }
         let hasPending = false;
+        let expiredByPayment = false;
         await Promise.all(
           trackedOrders.map(async (entry) => {
-            if (entry.data && entry.data.status !== "Pending Cashier") return;
+            if (entry.data && entry.data.status !== "Pending Cashier" && isExternal) return;
             try {
               entry.data = await apiGet("custom_get_qr_order_status", {
                 qr_token: QR_TOKEN,
                 qr_order_name: entry.qr_order_name,
               });
             } catch (_) {}
-            if (!entry.data || entry.data.status === "Pending Cashier") {
+            if (entry.data && entry.data.session_expired && !isExternal) {
+              expiredByPayment = true;
+            }
+            if (!entry.data || entry.data.status === "Pending Cashier" || !isExternal) {
               hasPending = true;
             }
           })
         );
+        if (expiredByPayment) {
+          lockTableSession(
+            "Sesi meja selesai",
+            "Tagihan meja sebelumnya sudah lunas. Silakan scan ulang QR di meja untuk memesan lagi."
+          );
+          return;
+        }
         renderActiveOrders();
         if (hasPending && !activeOrdersPoll) {
           activeOrdersPoll = setInterval(pollTrackedOrders, 5000);
@@ -2620,241 +2705,6 @@
         return `<input type="text" class="note-input" maxlength="200" placeholder="Tambah catatan (opsional)" data-note-code="${esc(code)}" value="${esc(note)}" aria-label="Catatan item" />`;
       }
 
-      function inGroupMode() {
-        return !isExternal && !!(groupCode && groupState);
-      }
-
-      function saveMemberName(name) {
-        memberName = (name || "").trim();
-        try { sessionStorage.setItem(MEMBER_NAME_KEY, memberName); } catch (_) {}
-      }
-
-      function updateGroupChrome() {
-        if (isExternal) {
-          hdrGroupBtn.classList.add("hidden");
-          groupBar.classList.add("hidden");
-          return;
-        }
-        const active = inGroupMode();
-        hdrGroupBtn.classList.toggle("hidden", active);
-        groupBar.classList.toggle("hidden", !active);
-        if (active) {
-          groupBarCode.textContent = groupCode;
-          btnGroupQr.classList.toggle("hidden", !groupState.is_host);
-        }
-      }
-
-      function closeGroupModal() {
-        grpBackdrop.classList.add("hidden");
-        grpBackdrop.setAttribute("aria-hidden", "true");
-      }
-
-      function openGroupNamePrompt(mode) {
-        const isCreate = mode === "create";
-        grpDialogTitle.textContent = isCreate ? "Buat grup pesan bareng" : `Gabung grup ${groupCode}`;
-        grpModalBody.innerHTML = `
-          <p class="state-text" style="margin:0 0 12px;font-size:13.5px;">
-            ${isCreate
-              ? "Teman semeja bisa scan QR di HP Anda dan pesan bareng dalam 1 tagihan."
-              : "Masukkan nama panggilan Anda agar pesanan di keranjang grup diberi label."}
-          </p>
-          <div class="field">
-            <label for="grp-name-input">Nama panggilan <span class="req">*</span></label>
-            <input id="grp-name-input" type="text" maxlength="60" placeholder="Nama Anda" value="${esc(memberName)}" />
-          </div>
-          <button type="button" class="btn-primary" id="grp-name-submit" style="width:100%;">${isCreate ? "Buat QR grup" : "Gabung sekarang"}</button>
-        `;
-        grpBackdrop.classList.remove("hidden");
-        grpBackdrop.setAttribute("aria-hidden", "false");
-        const inp = document.getElementById("grp-name-input");
-        const submitBtn = document.getElementById("grp-name-submit");
-        if (inp) inp.focus();
-        submitBtn.addEventListener("click", async () => {
-          const val = (inp.value || "").trim();
-          if (!val) {
-            showToast("Nama panggilan wajib diisi.", true);
-            return;
-          }
-          saveMemberName(val);
-          if (!fName.value.trim()) fName.value = val;
-          submitBtn.disabled = true;
-          submitBtn.textContent = "Memproses...";
-          try {
-            if (isCreate) {
-              const res = await apiPost("custom_create_qr_group", {
-                qr_token: QR_TOKEN,
-                host_name: val,
-              });
-              groupCode = res.group_code;
-              groupState = res.group;
-              groupState._share_url = res.share_url;
-              groupState._qr_svg_url = res.qr_svg_url;
-              const u = new URL(window.location.href);
-              u.searchParams.set("grp", groupCode);
-              window.history.replaceState({}, "", u.toString());
-              syncMyCartFromGroup();
-              updateGroupChrome();
-              startGroupPolling();
-              openGroupShareModal();
-              showToast(`Grup ${groupCode} siap dibagikan.`, false);
-            } else {
-              await fetchGroupState();
-              closeGroupModal();
-              showToast(`Bergabung ke grup ${groupCode}.`, false);
-            }
-          } catch (err) {
-            showToast(err.message || "Gagal memproses grup.", true);
-            submitBtn.disabled = false;
-            submitBtn.textContent = isCreate ? "Buat QR grup" : "Gabung sekarang";
-          }
-        });
-      }
-
-      function openGroupShareModal() {
-        if (!groupState) return;
-        const shareUrl = groupState._share_url || `${window.location.origin}/q/${QR_TOKEN}?grp=${groupCode}`;
-        const svgUrl = groupState._qr_svg_url || `/api/method/custom_qr_group_svg?qr_token=${encodeURIComponent(QR_TOKEN)}&group_code=${encodeURIComponent(groupCode)}`;
-        const membersHtml = (groupState.members || [])
-          .map(
-            (m) => `<div class="grp-member-row">
-              <span>${esc(m.name)}${m.is_host ? " (Host)" : ""}</span>
-              <span class="num">${rupiah(m.subtotal)}</span>
-            </div>`
-          )
-          .join("");
-        grpDialogTitle.textContent = "QR Pesan Bareng";
-        grpModalBody.innerHTML = `
-          <p class="state-text" style="margin:0 0 8px;text-align:center;font-size:13px;">Minta teman semeja scan QR ini dari HP mereka.</p>
-          <div class="grp-qr-box"><img src="${esc(svgUrl)}" alt="QR grup ${esc(groupCode)}" /></div>
-          <div class="grp-code-big">${esc(groupCode)}</div>
-          <button type="button" class="btn-primary" id="grp-copy-link" style="width:100%;">Salin link grup</button>
-          <div class="grp-members">
-            <div style="font-weight:700;margin-bottom:6px;">Anggota (${(groupState.members || []).length})</div>
-            ${membersHtml}
-          </div>
-        `;
-        grpBackdrop.classList.remove("hidden");
-        grpBackdrop.setAttribute("aria-hidden", "false");
-        document.getElementById("grp-copy-link").addEventListener("click", () => {
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(shareUrl).then(() => showToast("Link grup disalin.", false));
-          } else {
-            showToast(shareUrl, false);
-          }
-        });
-      }
-
-      function syncMyCartFromGroup() {
-        if (!groupState) return;
-        const me = (groupState.members || []).find((m) => m.is_me);
-        Object.keys(cart).forEach((k) => delete cart[k]);
-        const prodMap = {};
-        products.forEach((p) => { prodMap[p.item_code] = p; });
-        if (me) {
-          (me.items || []).forEach((it) => {
-            if (prodMap[it.item_code]) {
-              cart[it.item_code] = {
-                product: prodMap[it.item_code],
-                qty: it.qty,
-                note: it.item_note || "",
-              };
-            }
-          });
-        }
-      }
-
-      async function fetchGroupState() {
-        if (!groupCode) return;
-        try {
-          const res = await apiGet("custom_get_qr_group", {
-            qr_token: QR_TOKEN,
-            group_code: groupCode,
-          });
-          groupState = res.group;
-          groupState._share_url = res.share_url;
-          groupState._qr_svg_url = res.qr_svg_url;
-          updateGroupChrome();
-
-          if (groupState.status === "submitted" && groupState.qr_order_name) {
-            stopGroupPolling();
-            const hostName = groupState.host_name || "Host";
-            const submittedOrder = groupState.qr_order_name;
-            const wasHost = groupState.is_host;
-            leaveGroup(true);
-            addTrackedOrder(submittedOrder);
-            if (!wasHost) {
-              showToast(`Pesanan grup dikirim oleh ${hostName}.`, false);
-              switchScreen("orders");
-            }
-            return;
-          }
-
-          if (activeScreen === "menu") {
-            updateCartDock(false);
-          } else if (activeScreen === "cart") {
-            renderCartScreen();
-          }
-        } catch (err) {
-          stopGroupPolling();
-          showToast(err.message || "Grup pesan bareng berakhir.", true);
-          leaveGroup(true);
-        }
-      }
-
-      function startGroupPolling() {
-        stopGroupPolling();
-        groupPollTimer = setInterval(fetchGroupState, 3000);
-      }
-
-      function stopGroupPolling() {
-        if (groupPollTimer) {
-          clearInterval(groupPollTimer);
-          groupPollTimer = null;
-        }
-      }
-
-      function leaveGroup(silent) {
-        stopGroupPolling();
-        groupCode = "";
-        groupState = null;
-        const u = new URL(window.location.href);
-        if (u.searchParams.has("grp")) {
-          u.searchParams.delete("grp");
-          window.history.replaceState({}, "", u.toString());
-        }
-        updateGroupChrome();
-        if (!silent) showToast("Keluar dari grup pesan bareng.", false);
-        if (activeScreen === "cart") renderCartScreen();
-        else updateCartDock(false);
-      }
-
-      let groupSyncTimers = {};
-      function pushGroupItemChange(code) {
-        if (!inGroupMode()) return;
-        const entry = cart[code];
-        const qty = entry ? entry.qty : 0;
-        const note = entry ? (entry.note || "") : "";
-        const nameToUse = memberName || fName.value.trim() || "Tamu";
-        if (groupSyncTimers[code]) clearTimeout(groupSyncTimers[code]);
-        groupSyncTimers[code] = setTimeout(async () => {
-          try {
-            const res = await apiPost("custom_update_qr_group_item", {
-              qr_token: QR_TOKEN,
-              group_code: groupCode,
-              member_name: nameToUse,
-              item_code: code,
-              qty,
-              item_note: note,
-            });
-            groupState = res.group;
-            if (activeScreen === "menu") updateCartDock(false);
-            else if (activeScreen === "cart") renderCartScreen();
-          } catch (err) {
-            showToast(err.message || "Gagal menyinkronkan keranjang grup.", true);
-          }
-        }, 250);
-      }
-
       function setCartQty(code, nextQty) {
         const prod = products.find((x) => x.item_code === code);
         if (!prod) return;
@@ -2866,7 +2716,6 @@
           cart[code].qty = clamped;
         }
         saveCartStorage();
-        pushGroupItemChange(code);
       }
 
       function mutateCart(code, delta) {
@@ -2874,18 +2723,42 @@
         setCartQty(code, cur + delta);
       }
 
+      function confirmRemoveItem(code, onDone, onCancel) {
+        const entry = cart[code];
+        if (!entry) {
+          if (onDone) onDone();
+          return;
+        }
+        openConfirmModal({
+          title: "Hapus menu?",
+          message: `Hapus "${entry.product.item_name}" dari keranjang?`,
+          confirmLabel: "Hapus",
+          onConfirm: () => {
+            setCartQty(code, 0);
+            if (onDone) onDone();
+          },
+          onCancel,
+        });
+      }
+
       function clearAllCart() {
         const myCodes = Object.keys(cart);
         if (!myCodes.length) return;
-        myCodes.forEach((code) => {
-          delete cart[code];
-          if (inGroupMode()) pushGroupItemChange(code);
+        openConfirmModal({
+          title: "Kosongkan keranjang?",
+          message: `Hapus semua ${myCodes.length} menu yang sudah dipilih?`,
+          confirmLabel: "Kosongkan",
+          onConfirm: () => {
+            myCodes.forEach((code) => {
+              delete cart[code];
+            });
+            saveCartStorage();
+            renderProducts();
+            updateCartDock(false);
+            if (activeScreen === "cart") renderCartScreen();
+            showToast("Keranjang dikosongkan.", false);
+          },
         });
-        saveCartStorage();
-        renderProducts();
-        updateCartDock(false);
-        if (activeScreen === "cart") renderCartScreen();
-        showToast("Keranjang dikosongkan.", false);
       }
 
       function openImgPreview(code) {
@@ -3019,6 +2892,13 @@
         if (!btn) return;
         const code = btn.getAttribute("data-code");
         const delta = btn.getAttribute("data-action") === "inc" ? 1 : -1;
+        if (delta === -1 && cart[code] && cart[code].qty === 1) {
+          confirmRemoveItem(code, () => {
+            updateDishRow(code);
+            updateCartDock(true);
+          });
+          return;
+        }
         mutateCart(code, delta);
         updateDishRow(code);
         updateCartDock(true);
@@ -3049,6 +2929,21 @@
         const qtyInp = e.target.closest("[data-qty-code]");
         if (!qtyInp) return;
         const code = qtyInp.getAttribute("data-qty-code");
+        const parsed = parseInt(qtyInp.value, 10) || 0;
+        if (parsed <= 0 && cart[code]) {
+          const prevQty = cart[code].qty;
+          confirmRemoveItem(
+            code,
+            () => {
+              updateDishRow(code);
+              updateCartDock(true);
+            },
+            () => {
+              qtyInp.value = String(prevQty);
+            }
+          );
+          return;
+        }
         setCartQty(code, qtyInp.value);
         updateDishRow(code);
         updateCartDock(true);
@@ -3061,17 +2956,10 @@
         if (cart[code]) {
           cart[code].note = inp.value;
           saveCartStorage();
-          pushGroupItemChange(code);
         }
       });
 
       function cartTotals() {
-        if (inGroupMode()) {
-          return {
-            count: Number(groupState.total_qty || 0),
-            total: Number(groupState.grand_total || 0),
-          };
-        }
         let count = 0;
         let total = 0;
         Object.values(cart).forEach((entry) => {
@@ -3124,19 +3012,14 @@
       // CART SCREEN RENDERING & LIVE REQUIRED VALIDATION
       // -------------------------------------------------------------------
       function renderCartScreen() {
-        const grp = inGroupMode();
         const entries = Object.values(cart);
         const { count, total } = cartTotals();
         const isPreorder = isExternal && orderMode === "preorder";
 
-        cartScreenTitle.textContent = grp
-          ? `Grup ${groupCode}`
-          : isPreorder
-          ? "Pre-order"
-          : "Keranjang";
+        cartScreenTitle.textContent = isPreorder ? "Pre-order" : "Keranjang";
         cartItemsCount.textContent = `${count} item`;
-        if (btnClearCart) {
-          btnClearCart.classList.toggle("hidden", Object.keys(cart).length === 0);
+        if (cartPanelHead) {
+          cartPanelHead.classList.toggle("hidden", entries.length === 0);
         }
         footerTotal.textContent = rupiah(total);
 
@@ -3144,65 +3027,11 @@
         preorderFields.classList.toggle("hidden", !isPreorder);
         btnSubmit.textContent = isSubmitting
           ? "Mengirim..."
-          : grp && !groupState.is_host
-          ? `Menunggu ${groupState.host_name || "host"}`
           : isPreorder
           ? "Kirim pre-order"
           : "Kirim pesanan";
 
         updateDeliveryToggle();
-
-        if (grp) {
-          const allItems = groupState.combined_items || [];
-          if (!allItems.length) {
-            cartItemsList.innerHTML = `<div class="empty-msg" style="padding:20px 0;">
-              Belum ada menu di grup ini.
-              <div><button type="button" class="btn-link" id="btn-empty-back">Pilih menu</button></div>
-            </div>`;
-            const backBtn = document.getElementById("btn-empty-back");
-            if (backBtn) backBtn.addEventListener("click", () => switchScreen("menu"));
-            checkoutFormPanel.classList.add("hidden");
-            paymentPanel.classList.add("hidden");
-            cartFooter.classList.add("hidden");
-          } else {
-            cartItemsList.innerHTML =
-              allItems
-                .map(
-                  (it) => `<div class="cart-item">
-                    <div class="cart-item-top">
-                      <div>
-                        <div class="cart-item-name"><span class="member-tag">[${esc(it.member_name)}]</span>${esc(it.item_name)}</div>
-                        <div class="cart-item-price num">${rupiah(it.rate)} &times; ${it.qty} = <strong>${rupiah(it.amount)}</strong></div>
-                        ${it.item_note ? `<div class="sum-note">${esc(it.item_note)}</div>` : ""}
-                      </div>
-                      ${
-                        it.is_mine
-                          ? `<div class="stepper">
-                              <button type="button" class="btn-step" data-cart-act="dec" data-code="${esc(it.item_code)}" aria-label="Kurangi">${ICON_MINUS}</button>
-                              <input type="number" inputmode="numeric" min="0" max="999" class="qty-input num" data-cart-qty="${esc(it.item_code)}" value="${it.qty}" aria-label="Jumlah pesanan" />
-                              <button type="button" class="btn-step plus" data-cart-act="inc" data-code="${esc(it.item_code)}" aria-label="Tambah">${ICON_PLUS}</button>
-                            </div>`
-                          : `<span class="qty-val num">${it.qty}x</span>`
-                      }
-                    </div>
-                  </div>`
-                )
-                .join("") +
-              `<div class="cart-total-row"><span>Total grup</span><span class="num">${rupiah(total)}</span></div>`;
-
-            if (groupState.is_host) {
-              checkoutFormPanel.classList.remove("hidden");
-              paymentPanel.classList.remove("hidden");
-              cartFooter.classList.remove("hidden");
-            } else {
-              checkoutFormPanel.classList.add("hidden");
-              paymentPanel.classList.remove("hidden");
-              cartFooter.classList.remove("hidden");
-            }
-          }
-          validateForm(false);
-          return;
-        }
 
         if (!entries.length) {
           cartItemsList.innerHTML = `<div class="empty-msg" style="padding:20px 0;">
@@ -3250,6 +3079,10 @@
         if (!btn) return;
         const code = btn.getAttribute("data-code");
         const delta = btn.getAttribute("data-cart-act") === "inc" ? 1 : -1;
+        if (delta === -1 && cart[code] && cart[code].qty === 1) {
+          confirmRemoveItem(code, () => renderCartScreen());
+          return;
+        }
         mutateCart(code, delta);
         renderCartScreen();
       });
@@ -3271,6 +3104,18 @@
         const qtyInp = e.target.closest("[data-cart-qty]");
         if (!qtyInp) return;
         const code = qtyInp.getAttribute("data-cart-qty");
+        const parsed = parseInt(qtyInp.value, 10) || 0;
+        if (parsed <= 0 && cart[code]) {
+          const prevQty = cart[code].qty;
+          confirmRemoveItem(
+            code,
+            () => renderCartScreen(),
+            () => {
+              qtyInp.value = String(prevQty);
+            }
+          );
+          return;
+        }
         setCartQty(code, qtyInp.value);
         renderCartScreen();
       });
@@ -3307,22 +3152,6 @@
       }
 
       function validateForm(forceShow) {
-        if (inGroupMode()) {
-          if (!groupState.is_host) {
-            btnSubmit.disabled = true;
-            return false;
-          }
-          const hasItems = Number(groupState.total_qty || 0) > 0;
-          const nameVal = fName.value.trim();
-          const nameErr = !nameVal ? "Nama pemesan wajib diisi." : "";
-          setFieldError(fName, errName, nameErr, forceShow || touched.name);
-          const phoneVal = fPhone.value.trim();
-          const phoneErr = phoneVal && !isValidPhone(phoneVal) ? "Nomor harus diawali 08 (9–15 digit, tanpa +62)." : "";
-          setFieldError(fPhone, errPhone, phoneErr, forceShow || touched.phone);
-          const ok = hasItems && !nameErr && !phoneErr;
-          btnSubmit.disabled = !ok || isSubmitting;
-          return ok;
-        }
         const entries = Object.values(cart);
         const isPreorder = isExternal && orderMode === "preorder";
         let ok = entries.length > 0;
@@ -3546,36 +3375,7 @@
         btnSubmit.textContent = "Mengirim...";
 
         try {
-          if (inGroupMode()) {
-            const groupItemsSnap = (groupState.combined_items || []).map((it) => ({
-              item_name: `[${it.member_name}] ${it.item_name}`,
-              qty: it.qty,
-              amount: it.amount,
-            }));
-            const res = await apiPost("custom_submit_qr_group_order", {
-              qr_token: QR_TOKEN,
-              group_code: groupCode,
-              host_name: name,
-              guest_phone: phone,
-              order_note: note,
-              client_order_id: clientOrderId,
-            });
-            clientOrderId = newClientOrderId();
-            Object.keys(cart).forEach((k) => delete cart[k]);
-            saveCartStorage();
-            leaveGroup(true);
-            isSubmitting = false;
-            addTrackedOrder(res.qr_order_name);
-            switchScreen("receipt");
-            showToast("Pesanan grup terkirim ke kasir. Mohon tunggu.", false);
-            renderAndPrintReceipt({
-              isPreorder: false,
-              orderNo: res.qr_order_name,
-              guestName: name,
-              items: groupItemsSnap,
-              grandTotal: res.grand_total,
-            });
-          } else if (isPreorder) {
+          if (isPreorder) {
             const res = await apiPost("custom_submit_qr_preorder", {
               qr_token: QR_TOKEN,
               guest_name: name,
@@ -3651,15 +3451,59 @@
         handleSubmit();
       });
 
+      async function shareMenuPdf() {
+        if (!hdrShareBtn || hdrShareBtn.disabled) return;
+        const labelEl = hdrShareBtn.querySelector("span");
+        const prevText = labelEl ? labelEl.textContent : "Share Menu";
+        hdrShareBtn.disabled = true;
+        if (labelEl) labelEl.textContent = "Menyiapkan...";
+        try {
+          const url = `/api/method/custom_download_qr_menu_pdf?qr_token=${encodeURIComponent(QR_TOKEN)}`;
+          const res = await fetch(url, { credentials: "same-origin" });
+          if (!res.ok) throw new Error("Gagal membuat PDF menu.");
+          const blob = await res.blob();
+          const safeBranch = String(CHANNEL.branch_name || "Sarimaya").replace(/[^A-Za-z0-9_-]+/g, "_");
+          const filename = `Menu_Sarimaya_${safeBranch}.pdf`;
+          const file = new File([blob], filename, { type: "application/pdf" });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            try {
+              await navigator.share({
+                title: `Daftar Menu Imah Bancakan Sarimaya - ${CHANNEL.branch_name || ""}`,
+                files: [file],
+              });
+              return;
+            } catch (shareErr) {
+              if (shareErr && shareErr.name === "AbortError") return;
+            }
+          }
+          const dlUrl = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = dlUrl;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(dlUrl), 1500);
+          showToast("PDF menu berhasil diunduh.", false);
+        } catch (err) {
+          showToast((err && err.message) || "Gagal membagikan PDF menu.", true);
+        } finally {
+          hdrShareBtn.disabled = false;
+          if (labelEl) labelEl.textContent = prevText;
+        }
+      }
+
       dockAction.addEventListener("click", () => switchScreen("cart"));
       hdrOrdersBtn.addEventListener("click", () => switchScreen("orders"));
-      hdrGroupBtn.addEventListener("click", () => openGroupNamePrompt("create"));
-      btnGroupQr.addEventListener("click", openGroupShareModal);
-      btnGroupLeave.addEventListener("click", () => leaveGroup(false));
-      grpClose.addEventListener("click", closeGroupModal);
-      grpBackdrop.addEventListener("click", (e) => {
-        if (e.target === grpBackdrop) closeGroupModal();
-      });
+      if (hdrShareBtn) hdrShareBtn.addEventListener("click", shareMenuPdf);
+      if (confirmCloseBtn) confirmCloseBtn.addEventListener("click", () => closeConfirmModal(false));
+      if (confirmCancelBtn) confirmCancelBtn.addEventListener("click", () => closeConfirmModal(false));
+      if (confirmOkBtn) confirmOkBtn.addEventListener("click", () => closeConfirmModal(true));
+      if (confirmBackdrop) {
+        confirmBackdrop.addEventListener("click", (e) => {
+          if (e.target === confirmBackdrop) closeConfirmModal(false);
+        });
+      }
       if (imgPreviewClose) imgPreviewClose.addEventListener("click", closeImgPreview);
       if (imgPreviewBackdrop) {
         imgPreviewBackdrop.addEventListener("click", (e) => {
@@ -3667,17 +3511,24 @@
         });
       }
       document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape" && imgPreviewBackdrop && !imgPreviewBackdrop.classList.contains("hidden")) {
-          closeImgPreview();
+        if (e.key === "Escape") {
+          if (confirmBackdrop && !confirmBackdrop.classList.contains("hidden")) {
+            closeConfirmModal(false);
+          } else if (imgPreviewBackdrop && !imgPreviewBackdrop.classList.contains("hidden")) {
+            closeImgPreview();
+          }
         }
       });
-      document.addEventListener("pointerdown", (e) => {
+      function handleTapOutsideBlur(e) {
         const active = document.activeElement;
         if (!active || (active.tagName !== "INPUT" && active.tagName !== "TEXTAREA")) return;
-        if (e.target === active) return;
-        if (e.target.closest("input, textarea, select, label, #search-clear, [data-action], [data-cart-act]")) return;
+        const target = e.target;
+        if (!target || target === active) return;
+        if (target.closest && target.closest("input, textarea, select, label, button, a")) return;
         active.blur();
-      });
+      }
+      window.addEventListener("mousedown", handleTapOutsideBlur, { capture: true, passive: true });
+      window.addEventListener("touchstart", handleTapOutsideBlur, { capture: true, passive: true });
       btnBackMenu.addEventListener("click", () => switchScreen("menu"));
       btnOrdersBack.addEventListener("click", () => switchScreen("menu"));
       btnReceiptMenu.addEventListener("click", () => switchScreen("menu"));
@@ -3725,21 +3576,7 @@
           renderProducts();
           updateCartDock(false);
           updateOrdersBadge();
-          updateGroupChrome();
           pollTrackedOrders();
-
-          if (!isExternal && groupCode) {
-            await fetchGroupState();
-            if (groupState && groupState.status === "open") {
-              syncMyCartFromGroup();
-              renderProducts();
-              updateCartDock(false);
-              startGroupPolling();
-              if (!groupState.is_host && !memberName) {
-                openGroupNamePrompt("join");
-              }
-            }
-          }
         } catch (err) {
           menuListEl.innerHTML = `<div class="empty-msg">${esc(err.message)}</div>`;
         }

@@ -513,10 +513,14 @@ def _paid_lock_key(pos_profile: str, table_no: str, cid: str) -> str:
     return f"qr_paid_lock:{pos_profile}:{table_no}:{cid}"
 
 
-def _enforce_paid_lock(pos_profile: str, table_no: str, cid: str):
+def _is_paid_locked(pos_profile: str, table_no: str, cid: str) -> bool:
     if not table_no or not cid:
-        return
-    if frappe.cache().get_value(_paid_lock_key(pos_profile, table_no, cid)):
+        return False
+    return bool(frappe.cache().get_value(_paid_lock_key(pos_profile, table_no, cid)))
+
+
+def _enforce_paid_lock(pos_profile: str, table_no: str, cid: str):
+    if _is_paid_locked(pos_profile, table_no, cid):
         frappe.local.response["http_status_code"] = 403
         frappe.throw(
             "Sesi meja Anda sebelumnya sudah selesai (tagihan lunas). "
@@ -1278,9 +1282,16 @@ def custom_get_qr_order_status(qr_token, qr_order_name):
         frappe.local.response["http_status_code"] = 404
         frappe.throw("Pesanan tidak ditemukan.")
 
+    cid = _get_client_cid(create_if_missing=False)
+    session_expired = bool(
+        doc.channel_type == "Table"
+        and _is_paid_locked(doc.pos_profile, doc.table_no, cid)
+    )
+
     return {
         "qr_order_name": doc.name,
         "status": doc.status,
+        "session_expired": session_expired,
         "reject_reason": doc.reject_reason or "",
         "channel_type": doc.channel_type,
         "table_no": doc.table_no or "",
@@ -1301,6 +1312,15 @@ def custom_get_qr_order_status(qr_token, qr_order_name):
             for r in (doc.items or [])
         ],
     }
+
+
+@frappe.whitelist(allow_guest=True)
+def custom_rescan_qr_session(qr_token):
+    channel, profile = _get_channel_and_profile(qr_token, require_active=True)
+    cid = _get_client_cid(create_if_missing=True)
+    if channel.channel_type == "Table" and (channel.table_no or "").strip() and cid:
+        frappe.cache().delete_value(_paid_lock_key(profile.name, channel.table_no.strip(), cid))
+    return {"status": "ok"}
 
 
 # ---------------------------------------------------------------------------
@@ -1684,3 +1704,252 @@ def custom_download_qr_stickers_bulk(names=None, pos_profile=None, only_active=1
     frappe.local.response.filename = f"QR_Bulk_{safe_label}.pdf"
     frappe.local.response.filecontent = pdf_bytes
     frappe.local.response.type = "binary"
+
+
+def _format_rupiah_plain(val) -> str:
+    n = int(round(flt(val)))
+    return "Rp " + f"{n:,}".replace(",", ".")
+
+
+def _build_qr_menu_pdf_html(
+    company: str,
+    branch: str,
+    categories: list,
+    products: list,
+    order_url: str,
+    qr_svg: str,
+    font_dir: str = "",
+) -> str:
+    font_faces = _inter_font_faces_css(font_dir)
+    grouped = {}
+    for p in products or []:
+        cat = (p.get("item_group") or "Menu Lainnya").strip() or "Menu Lainnya"
+        grouped.setdefault(cat, []).append(p)
+
+    ordered_cats = []
+    for c in categories or []:
+        if c in grouped and c not in ordered_cats:
+            ordered_cats.append(c)
+    for c in grouped:
+        if c not in ordered_cats:
+            ordered_cats.append(c)
+
+    sections_html = []
+    for cat in ordered_cats:
+        rows_html = "\n".join(
+            f'<div class="menu-row">'
+            f'<span class="item-name">{xml_escape(str(item.get("item_name") or ""))}</span>'
+            f'<span class="item-price">{xml_escape(_format_rupiah_plain(item.get("selling_price") or 0))}</span>'
+            f'</div>'
+            for item in grouped[cat]
+        )
+        sections_html.append(
+            f'<section class="cat-block">'
+            f'<h2 class="cat-title">{xml_escape(cat)}</h2>'
+            f'<div class="cat-list">{rows_html}</div>'
+            f'</section>'
+        )
+
+    body_html = (
+        "\n".join(sections_html)
+        if sections_html
+        else '<p class="empty">Belum ada menu tersedia saat ini.</p>'
+    )
+
+    return f"""<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<style>
+  {font_faces}
+  :root {{
+    --bg: #F5F6F4;
+    --surface: #FFFFFF;
+    --ink: #1C1F1D;
+    --muted: #6C726E;
+    --accent: #1B6B46;
+    --line: #E6E9E6;
+  }}
+  @page {{
+    size: A4 portrait;
+    margin: 14mm 14mm 16mm;
+  }}
+  * {{ box-sizing: border-box; }}
+  body {{
+    margin: 0;
+    font-family: 'SarimayaSans', -apple-system, 'Segoe UI', Arial, sans-serif;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 9.5pt;
+    line-height: 1.4;
+  }}
+  .doc-header {{
+    background: var(--bg);
+    border-radius: 12pt;
+    padding: 12pt 16pt;
+    margin-bottom: 14pt;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12pt;
+  }}
+  .brand-company {{
+    font-size: 16pt;
+    font-weight: 700;
+    color: var(--ink);
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }}
+  .brand-branch {{
+    font-size: 10pt;
+    font-weight: 600;
+    color: var(--accent);
+    margin-top: 2pt;
+  }}
+  .doc-subtitle {{
+    font-size: 11pt;
+    font-weight: 700;
+    color: var(--ink);
+    background: var(--surface);
+    padding: 5pt 12pt;
+    border-radius: 999pt;
+    white-space: nowrap;
+  }}
+  .cat-block {{
+    break-inside: avoid;
+    page-break-inside: avoid;
+    margin-bottom: 12pt;
+  }}
+  .cat-title {{
+    margin: 0 0 6pt;
+    padding-bottom: 4pt;
+    border-bottom: 1.5pt solid var(--accent);
+    font-size: 10.5pt;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: -0.01em;
+  }}
+  .cat-list {{
+    display: block;
+  }}
+  .menu-row {{
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12pt;
+    padding: 4.5pt 2pt;
+    border-bottom: 0.6pt solid var(--line);
+  }}
+  .menu-row:last-child {{
+    border-bottom: 0;
+  }}
+  .item-name {{
+    font-size: 9.5pt;
+    font-weight: 500;
+    color: var(--ink);
+  }}
+  .item-price {{
+    font-size: 9.5pt;
+    font-weight: 700;
+    color: var(--ink);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }}
+  .empty {{
+    color: var(--muted);
+    text-align: center;
+    padding: 24pt 0;
+  }}
+  .doc-footer {{
+    margin-top: 16pt;
+    padding: 10pt 12pt;
+    background: var(--bg);
+    border-radius: 10pt;
+    display: flex;
+    align-items: center;
+    gap: 12pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }}
+  .footer-qr {{
+    width: 20mm;
+    height: 20mm;
+    background: var(--surface);
+    border-radius: 6pt;
+    padding: 1.5mm;
+    flex-shrink: 0;
+  }}
+  .footer-qr svg {{
+    width: 100%;
+    height: 100%;
+    display: block;
+  }}
+  .footer-copy {{
+    font-size: 9pt;
+    color: var(--ink);
+    font-weight: 600;
+  }}
+  .footer-url {{
+    font-size: 7.5pt;
+    color: var(--muted);
+    margin-top: 2pt;
+    word-break: break-all;
+  }}
+</style>
+</head>
+<body>
+  <header class="doc-header">
+    <div>
+      <div class="brand-company">{xml_escape(company)}</div>
+      <div class="brand-branch">Cabang {xml_escape(branch)}</div>
+    </div>
+    <div class="doc-subtitle">Daftar Menu</div>
+  </header>
+  <main>
+    {body_html}
+  </main>
+  <footer class="doc-footer">
+    <div class="footer-qr">{qr_svg}</div>
+    <div>
+      <div class="footer-copy">Scan QR untuk lihat menu terbaru &amp; pesan</div>
+      <div class="footer-url">{xml_escape(order_url)}</div>
+    </div>
+  </footer>
+</body>
+</html>"""
+
+
+@frappe.whitelist(allow_guest=True)
+def custom_download_qr_menu_pdf(qr_token):
+    from werkzeug.wrappers import Response
+
+    channel, profile = _get_channel_and_profile(qr_token, require_active=True)
+    menu = get_branch_qr_menu(profile.name, include_out_of_stock=False)
+    branch = _branch_label_from_pos_profile(profile.name)
+    company = profile.company or _default_company() or "Imah Bancakan Sarimaya"
+    order_url = get_public_order_url(channel.qr_token)
+    qr_svg = _render_qr_svg(order_url)
+
+    html = _build_qr_menu_pdf_html(
+        company=company,
+        branch=branch,
+        categories=menu.get("categories") or [],
+        products=menu.get("products") or [],
+        order_url=order_url,
+        qr_svg=qr_svg,
+        font_dir=_resolve_inter_font_dir(),
+    )
+
+    import weasyprint
+
+    pdf_bytes = weasyprint.HTML(string=html).write_pdf()
+    safe_branch = re.sub(r"[^A-Za-z0-9_-]+", "_", branch).strip("_") or "Cabang"
+    return Response(
+        pdf_bytes,
+        status=200,
+        mimetype="application/pdf",
+        headers={
+            "Content-Disposition": f'inline; filename="Menu_Sarimaya_{safe_branch}.pdf"',
+            "Cache-Control": "no-store",
+        },
+    )
