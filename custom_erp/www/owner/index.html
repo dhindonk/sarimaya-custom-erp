@@ -3194,29 +3194,63 @@
     const kirimQueue = new Map();
     let kirimTimer = null;
     let kirimBusy = false;
+    // Antrian per cabang. Kalau gagal, isian dikembalikan ke antrian (tidak hilang) dan dicoba lagi.
+    function kirimPayload() {
+      const batch = new Map(kirimQueue);
+      kirimQueue.clear();
+      return batch;
+    }
+    function kirimBody(batch) {
+      const [profile] = [...batch.keys()][0].split("\u0001");
+      const entries = [...batch].filter(([k]) => k.startsWith(profile + "\u0001")).map(([k, qty]) => ({ item_code: k.split("\u0001")[1], qty }));
+      return { profile, entries };
+    }
     async function flushStokKirim() {
       if (!kirimQueue.size) return;
       if (kirimBusy) { kirimTimer = setTimeout(flushStokKirim, 500); return; }
-      const entries = [...kirimQueue].map(([item_code, qty]) => ({ item_code, qty }));
-      kirimQueue.clear();
+      kirimTimer = null;
       kirimBusy = true;
       $("rmHint").textContent = "Menyimpan Stok Kirim...";
+      const batch = kirimPayload();
+      const { profile, entries } = kirimBody(batch);
+      entries.forEach((e) => batch.delete(profile + "\u0001" + e.item_code));
+      batch.forEach((v, k) => { if (!kirimQueue.has(k)) kirimQueue.set(k, v); }); // cabang lain, kirim di putaran berikut
       try {
         const res = await fetch("/api/method/owner_set_stock_kirim", {
           method: "POST", credentials: "same-origin",
           headers: { "Content-Type": "application/json", "X-Frappe-CSRF-Token": CSRF_TOKEN },
-          body: JSON.stringify({ pos_profile: fBahan.branchDD.value, entries })
+          body: JSON.stringify({ pos_profile: profile, entries })
         });
         if (!res.ok) throw new Error(parseResponseError(res, await res.text(), "Simpan Stok Kirim"));
-        $("rmHint").textContent = "Stok Kirim tersimpan otomatis";
-        showToast(`${entries.length} Stok Kirim tersimpan`);
+        const out = (await res.json()).message || {};
+        if (out.errors && out.errors.length) {
+          out.errors.forEach((m) => showToast(m));
+          $("rmHint").textContent = "Sebagian Stok Kirim ditolak";
+          loadBahanBaku();
+        } else {
+          $("rmHint").textContent = "Stok Kirim tersimpan otomatis";
+          showToast(`${entries.length} Stok Kirim tersimpan`);
+        }
       } catch (err) {
+        entries.forEach((e) => { const k = profile + "\u0001" + e.item_code; if (!kirimQueue.has(k)) kirimQueue.set(k, e.qty); });
+        $("rmHint").textContent = "Gagal menyimpan, mencoba lagi...";
         showToast(err.message);
-        loadBahanBaku();
+        kirimTimer = setTimeout(flushStokKirim, 3000);
       } finally {
         kirimBusy = false;
+        if (kirimQueue.size && !kirimTimer) kirimTimer = setTimeout(flushStokKirim, 300);
       }
     }
+    // Tutup tab / pindah halaman sebelum jeda 1,2 detik habis: kirim sisa antrian.
+    window.addEventListener("pagehide", () => {
+      if (!kirimQueue.size) return;
+      const { profile, entries } = kirimBody(new Map(kirimQueue));
+      fetch("/api/method/owner_set_stock_kirim", {
+        method: "POST", credentials: "same-origin", keepalive: true,
+        headers: { "Content-Type": "application/json", "X-Frappe-CSRF-Token": CSRF_TOKEN },
+        body: JSON.stringify({ pos_profile: profile, entries })
+      });
+    });
     function saveStokKirim(inp, rows) {
       const tr = inp.closest("tr");
       const m = rows.find((x) => x.item_code === tr.dataset.rmCode);
@@ -3238,7 +3272,7 @@
         const key = k === "kirim" ? "kirim" : "system_stock";
         table.querySelector(`[data-t="${k}"]`).textContent = fmtNum(rows.reduce((a, r) => a + Number(r[key] || 0), 0));
       });
-      kirimQueue.set(m.kirim_code, qty);
+      kirimQueue.set(fBahan.branchDD.value + "\u0001" + m.kirim_code, qty);
       $("rmHint").textContent = "Menyimpan Stok Kirim...";
       clearTimeout(kirimTimer);
       kirimTimer = setTimeout(flushStokKirim, 1200);

@@ -2216,28 +2216,33 @@ def owner_set_stock_kirim(pos_profile=None, entries=None):
     if not warehouse:
         frappe.throw("Pilih satu cabang terlebih dahulu.")
     parsed = frappe.parse_json(entries) if isinstance(entries, str) else (entries or [])
-    targets = {}
+    # Satu isian yang ditolak tidak boleh menggagalkan isian lain dalam batch yang sama.
+    targets, errors = {}, []
     for e in parsed:
         code = (e.get("item_code") or "").strip()
         if not code:
             continue
         qty = flt(e.get("qty"))
         if qty < 0:
-            frappe.throw("Stok Kirim tidak boleh negatif.")
-        if not frappe.db.exists("Item", code):
-            frappe.throw(f"Item {code} tidak ditemukan.")
-        targets[code] = qty
+            errors.append(f"{code}: Stok Kirim tidak boleh negatif.")
+        elif not frappe.db.exists("Item", code):
+            errors.append(f"{code}: item tidak ditemukan.")
+        else:
+            targets[code] = qty
     if not targets:
-        return {"saved": 0}
+        return {"saved": 0, "errors": errors}
 
     today = frappe.utils.today()
     remarks = f"Isian Stok Kirim dari dashboard owner · {warehouse}"
-    old_name = frappe.db.get_value(
-        "Stock Entry", {"docstatus": 1, "posting_date": today, "remarks": remarks}, "name", for_update=True
+    # Semua Stock Entry hasil isian hari ini (termasuk sisa versi lama yang terpecah) digabung ke satu.
+    old_names = frappe.db.sql_list(
+        "SELECT name FROM `tabStock Entry` WHERE docstatus = 1 AND posting_date = %s AND remarks = %s "
+        "ORDER BY creation FOR UPDATE",
+        (today, remarks),
     )
     managed = {}
-    if old_name:
-        for d in frappe.get_all("Stock Entry Detail", filters={"parent": old_name}, fields=["item_code", "qty"]):
+    if old_names:
+        for d in frappe.get_all("Stock Entry Detail", filters={"parent": ["in", old_names]}, fields=["item_code", "qty"]):
             managed[d["item_code"]] = managed.get(d["item_code"], 0.0) + flt(d["qty"])
 
     total = _kirim_map(warehouse, today, list(targets))
@@ -2246,11 +2251,12 @@ def owner_set_stock_kirim(pos_profile=None, entries=None):
         others = flt(total.get(code, 0.0) - managed.get(code, 0.0), 6)  # Stock Entry lain di hari yang sama
         want = flt(target - others, 6)
         if want < 0:
-            frappe.throw(f"Stok Kirim {code} tidak boleh di bawah {others} (sudah ada Stock Entry lain hari ini).")
+            errors.append(f"{code}: Stok Kirim tidak boleh di bawah {others} (sudah ada Stock Entry lain hari ini).")
+            continue
         wanted[code] = want
     wanted = {c: q for c, q in wanted.items() if q > 0}
-    if {c: flt(q, 6) for c, q in wanted.items()} == {c: flt(q, 6) for c, q in managed.items()}:
-        return {"saved": 0, "name": old_name}
+    if len(old_names) <= 1 and {c: flt(q, 6) for c, q in wanted.items()} == {c: flt(q, 6) for c, q in managed.items()}:
+        return {"saved": 0, "name": old_names[0] if old_names else None, "errors": errors}
 
     new_name = None
     if wanted:
@@ -2270,11 +2276,11 @@ def owner_set_stock_kirim(pos_profile=None, entries=None):
         se.insert()
         se.submit()
         new_name = se.name
-    if old_name:
+    for old_name in old_names:
         old = frappe.get_doc("Stock Entry", old_name)
         old.flags.ignore_permissions = True
         old.cancel()
-    return {"saved": len(targets), "name": new_name}
+    return {"saved": len(targets) - sum(1 for e in errors if e.split(":")[0] in targets), "name": new_name, "errors": errors}
 
 
 @frappe.whitelist()
