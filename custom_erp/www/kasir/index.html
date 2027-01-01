@@ -295,10 +295,10 @@
     .edit-cell {
       display: inline-flex; align-items: center; justify-content: center;
       min-width: 68px; min-height: 28px; padding: 2px 8px; border-radius: 6px;
-      cursor: pointer; border: 1px dashed transparent;
+      cursor: pointer; border: 1px solid var(--border-color); background: var(--control-bg);
       transition: background-color 120ms ease, border-color 120ms ease;
     }
-    .edit-cell:hover { background: var(--control-bg); border-color: var(--border-strong); }
+    .edit-cell:hover, .edit-cell:focus-visible { background: var(--control-hover); border-color: var(--border-strong); }
     .edit-cell.empty-val { color: var(--text-light); }
     .edit-cell.note-cell { justify-content: flex-start; min-width: 140px; max-width: 220px; white-space: normal; word-break: break-word; font-size: 12.5px; }
     .edit-cell.danger-val { color: var(--down); font-weight: 600; }
@@ -324,6 +324,33 @@
     .var-zero { color: var(--text-muted); }
     .var-empty { color: var(--text-light); }
 
+
+    /* Kas & Mutasi */
+    .kas-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-bottom: 10px; }
+    .kas-grid .card { margin-bottom: 0; padding: 12px 14px; }
+    .kas-lbl { font-size: 12px; color: var(--text-light); font-weight: 500; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .kas-val { font-size: 21px; font-weight: 600; margin: 6px 0 4px; letter-spacing: -0.02em; }
+    .kas-box { background: var(--card-bg); border: 1px solid var(--border-color); border-radius: var(--radius); padding: 10px 12px; }
+    .kas-box .lbl { font-size: 11.5px; color: var(--text-light); }
+    .kas-box .val { font-size: 16px; font-weight: 600; margin-top: 3px; }
+    .amt-in, .kas-box .val.in { color: var(--up); font-weight: 600; }
+    .amt-out, .kas-box .val.out { color: var(--down); font-weight: 600; }
+    .status-draft { background: var(--warn-bg); color: var(--warn); }
+    .kas-input {
+      width: 100%; height: 32px; padding: 0 10px; border: 1px solid var(--border-color); border-radius: var(--radius);
+      background: var(--control-bg); color: var(--text-color); font: inherit; font-size: 13px; outline: none;
+    }
+    .kas-input:focus { background: var(--card-bg); border-color: var(--border-strong); box-shadow: 0 0 0 2px rgba(23, 23, 23, 0.08); }
+    .local-toolbar .kas-input { width: 140px; border-color: transparent; }
+    .kas-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; cursor: pointer; user-select: none; }
+    .field-row { margin-bottom: 10px; }
+    .field-lbl { display: block; font-size: 12px; font-weight: 500; color: var(--text-muted); margin-bottom: 4px; }
+    .field-lbl .req { color: var(--down); margin-left: 2px; }
+    .kas-dz { border: 1px dashed var(--border-strong); border-radius: var(--radius); padding: 14px; text-align: center; cursor: pointer; background: var(--bg-color); font-size: 12.5px; color: var(--text-muted); }
+    .kas-dz:hover { background: var(--control-bg); }
+    .kas-proof { max-width: 100%; max-height: 240px; border-radius: var(--radius); border: 1px solid var(--border-color); margin-top: 6px; }
+    .row-clickable { cursor: pointer; }
+    .row-clickable:hover td { background: #FAFAFA; }
 
     @keyframes rowFlash { 0% { background: #EFEFEF; } 100% { background: transparent; } }
     tr.row-flash { animation: rowFlash 700ms ease-out; }
@@ -418,6 +445,10 @@
           <span class="sb-ico" data-ico="utensils"></span>
           <span>Menu POS</span>
         </button>
+        <button type="button" class="sb-item" data-page="kas" data-title="Kas &amp; Mutasi">
+          <span class="sb-ico" data-ico="wallet"></span>
+          <span>Kas &amp; Mutasi</span>
+        </button>
       </nav>
       <div class="sb-foot">
         <div class="sb-user-name">{{ user_fullname }}</div>
@@ -472,6 +503,25 @@
               <span class="kpi-sub" id="stokCountLabel">0 item</span>
             </div>
             <div class="table-wrap" id="stokTableWrap"><div class="loading-box">Memuat bahan baku &amp; stok...</div></div>
+          </section>
+        </section>
+
+        <!-- PAGE: KAS & MUTASI -->
+        <section id="page-kas" class="page-view">
+          <div class="local-toolbar" aria-label="Filter Kas & Mutasi">
+            <div class="lt-left">
+              <div class="dd-slot" id="kasBranchSelect"></div>
+              <input type="date" class="kas-input" id="kasFrom" aria-label="Dari tanggal" />
+              <span class="kpi-sub">s/d</span>
+              <input type="date" class="kas-input" id="kasTo" aria-label="Sampai tanggal" />
+              <label class="kas-check"><input type="checkbox" id="kasCashOnly" checked /> Cash Saja</label>
+            </div>
+            <div class="lt-right"><span class="kpi-sub" id="kasPeriodCaption"></span></div>
+          </div>
+          <div class="kas-grid" id="kasBranchGrid"></div>
+          <div class="kas-grid" id="kasPeriodGrid"></div>
+          <section class="card table-card">
+            <div class="table-wrap" id="kasTableWrap"><div class="loading-box">Memuat mutasi kas...</div></div>
           </section>
         </section>
 
@@ -573,6 +623,7 @@
       "save": '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>',
       "refresh-cw": '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>',
       "plus": '<path d="M12 5v14M5 12h14"/>',
+      "wallet": '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
       "x": '<path d="M18 6 6 18M6 6l12 12"/>',
       "search": '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
       "copy": '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
@@ -828,19 +879,19 @@
       const btn = $("topPrimaryBtn");
       delete btn.dataset.origHtml;
       btn.disabled = false;
-      const lock = activePage === "stok" || activePage === "menu";
+      const lock = activePage !== "kas";
       document.body.classList.toggle("lock-scroll", lock);
       $("stokSaveStatus").style.display = activePage === "stok" ? "" : "none";
 
       const homeLink = `<button type="button" class="crumb-link" data-nav-page="stok">Home</button>`;
-      if (activePage === "menu") {
+      const titles = { stok: "Bahan Baku & Stok", menu: "Menu POS", kas: "Kas & Mutasi" };
+      if (activePage === "menu" || activePage === "kas") {
         btn.style.display = "inline-flex";
-        btn.innerHTML = `${svgIcon("plus", 14)} Tambah Menu`;
-        $("topBreadcrumb").innerHTML = `${homeLink}<span class="c-sep">/</span><span class="c-muted">Kasir</span><span class="c-sep">/</span><span class="c-curr">Menu POS</span>`;
+        btn.innerHTML = `${svgIcon("plus", 14)} ${activePage === "menu" ? "Tambah Menu" : "Catat Mutasi"}`;
       } else {
         btn.style.display = "none";
-        $("topBreadcrumb").innerHTML = `${homeLink}<span class="c-sep">/</span><span class="c-muted">Kasir</span><span class="c-sep">/</span><span class="c-curr">Bahan Baku &amp; Stok</span>`;
       }
+      $("topBreadcrumb").innerHTML = `${homeLink}<span class="c-sep">/</span><span class="c-muted">Kasir</span><span class="c-sep">/</span><span class="c-curr">${esc(titles[activePage])}</span>`;
     }
     $("topBreadcrumb").addEventListener("click", (e) => {
       const pBtn = e.target.closest("[data-nav-page]");
@@ -864,13 +915,16 @@
     $("sbBackdrop").addEventListener("click", closeMobileSidebar);
 
     function navigateTo(page) {
-      activePage = page === "menu" ? "menu" : "stok";
+      activePage = ["menu", "kas"].includes(page) ? page : "stok";
       closeMobileSidebar();
       document.querySelectorAll("#sidebarNav .sb-item").forEach((btn) => btn.classList.toggle("active", btn.dataset.page === activePage));
       document.querySelectorAll(".page-view").forEach((p) => p.classList.toggle("active", p.id === `page-${activePage}`));
       if (activePage === "menu") {
         syncTopbar();
         if (window.MenuManager && !window.MenuManager.isLoaded()) window.MenuManager.load();
+      } else if (activePage === "kas") {
+        syncTopbar();
+        if (!kas.loaded) loadKas();
       } else {
         syncTopbar();
       }
@@ -881,11 +935,15 @@
     $("topPrimaryBtn").addEventListener("click", () => {
       if (activePage === "menu" && window.MenuManager) {
         window.MenuManager.openCreateModal();
+      } else if (activePage === "kas") {
+        openKasMutationModal(null);
       }
     });
     $("refreshBtn").addEventListener("click", () => {
       if (activePage === "menu" && window.MenuManager) {
         window.MenuManager.load();
+      } else if (activePage === "kas") {
+        loadKas();
       } else {
         loadStok();
       }
@@ -1183,6 +1241,7 @@
     });
 
     function closeModal() {
+      $("modalFooter").style.display = "none";
       $("detailModal").classList.remove("open");
       document.body.classList.remove("modal-open");
     }
@@ -1195,12 +1254,276 @@
       }
     });
 
+    /* ============ PAGE: KAS & MUTASI ============ */
+    const kas = { rows: [], loaded: false, loading: false };
+    const kasRp = (n) => { const v = Math.round(Number(n || 0)); return (v < 0 ? "-" : "") + "Rp " + fmtNum(Math.abs(v)); };
+    const kasDigits = (raw) => Number(String(raw || "").replace(/\D/g, "") || 0);
+    const kasRupiahInput = (raw) => { const d = kasDigits(raw); return d ? "Rp " + d.toLocaleString("id-ID") : ""; };
+    const KAS_TYPES = [
+      { value: "Setor ke Owner / Bank", label: "Setor ke Owner / Bank (-)" },
+      { value: "Pengeluaran Kas", label: "Pengeluaran Kas (-)" },
+      { value: "Modal Awal / Tambah Kas", label: "Modal Awal / Tambah Kas (+)" }
+    ];
+
+    function kasErrMsg(res, raw) {
+      let json = null;
+      try { json = raw ? JSON.parse(raw) : null; } catch {}
+      if (json && json._server_messages) {
+        try {
+          const msgs = JSON.parse(json._server_messages).map((m) => { try { return JSON.parse(m).message || m; } catch { return m; } }).filter(Boolean);
+          if (msgs.length) return msgs.join(", ");
+        } catch {}
+      }
+      if (res.status === 401) return "Sesi login berakhir. Silakan login kembali.";
+      if (res.status === 403) return "Akses ditolak. Anda tidak memiliki izin.";
+      return (json && (json.exception || json.message)) ? String(json.exception || json.message) : `Gagal memproses permintaan (${res.status})`;
+    }
+    async function kasCall(method, body) {
+      const opts = body
+        ? { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Frappe-CSRF-Token": CSRF_TOKEN }, body: JSON.stringify(body) }
+        : { credentials: "same-origin" };
+      return kasFetch(method, opts);
+    }
+    async function kasFetch(url, opts) {
+      const res = await fetch(url.includes("/") || url.includes("?") ? url : `/api/method/${url}`, opts);
+      const raw = await res.text();
+      let json = null;
+      try { json = raw ? JSON.parse(raw) : {}; } catch {}
+      if (!res.ok || !json || json.exc) throw new Error(kasErrMsg(res, raw));
+      return json.message || json;
+    }
+
+    const kasBranchOpts = BRANCHES.map((b) => ({ value: b.name, label: b.name }));
+    if (kasBranchOpts.length > 1) kasBranchOpts.unshift({ value: "all", label: "Semua Cabang" });
+    const kasBranchDD = createDropdown(
+      $("kasBranchSelect"),
+      kasBranchOpts.length ? kasBranchOpts : [{ value: "", label: "Tidak ada cabang" }],
+      kasBranchOpts[0] ? kasBranchOpts[0].value : "",
+      () => loadKas()
+    );
+    if (kasBranchOpts.length <= 1) kasBranchDD.setDisabled(true);
+    $("kasFrom").value = TODAY.slice(0, 8) + "01";
+    $("kasTo").value = TODAY;
+    ["kasFrom", "kasTo", "kasCashOnly"].forEach((id) => $(id).addEventListener("change", () => loadKas()));
+
+    async function loadKas() {
+      if (kas.loading) return;
+      kas.loading = true;
+      const wrap = $("kasTableWrap");
+      wrap.classList.add("is-loading");
+      try {
+        const from = $("kasFrom").value || TODAY.slice(0, 8) + "01";
+        const to = $("kasTo").value || TODAY;
+        const params = new URLSearchParams({
+          branch_filter: kasBranchDD.value || "all", from_date: from, to_date: to,
+          cash_only: $("kasCashOnly").checked ? "1" : "0"
+        });
+        const [s, m] = await Promise.all([
+          kasCall("branch_cash_summary"),
+          kasCall(`/api/method/branch_cash_mutations?${params}`)
+        ]);
+        kas.loaded = true;
+
+        const sel = kasBranchDD.value;
+        const branches = (s.branches || []).filter((b) => !sel || sel === "all" || b.pos_profile === sel);
+        $("kasBranchGrid").innerHTML = branches.length
+          ? branches.map((b) => `
+              <div class="card">
+                <div class="kas-lbl"><span>${esc(b.pos_profile)} · Sisa Uang Cash</span>${b.pending_count > 0 ? `<span class="status-tag status-draft">${b.pending_count} Pending</span>` : ""}</div>
+                <div class="kas-val num">${kasRp(b.current_cash_balance)}</div>
+                <div class="kpi-sub">Masuk: ${kasRp((b.pos_cash_in || 0) + (b.other_cash_in || 0) + (b.opening_and_topup || 0))} · Keluar: ${kasRp((b.deposit_out || 0) + (b.expense_out || 0))}</div>
+                ${b.pending_count > 0 && Number(b.pending_amount || 0) > 0 ? `<div class="kpi-sub">Menunggu verifikasi: ${kasRp(b.pending_amount)} (belum masuk saldo)</div>` : ""}
+                ${b.latest_pos_opening ? `<div class="kpi-sub">POS Opening (${esc(formatDateId(b.latest_pos_opening.date))}): ${kasRp(b.latest_pos_opening.opening_amount)}</div>` : ""}
+              </div>`).join("")
+          : `<div class="card"><div class="empty">Belum ada cabang.</div></div>`;
+
+        $("kasPeriodCaption").textContent = `Periode: ${formatDateId(m.from_date)} - ${formatDateId(m.to_date)}`;
+        $("kasPeriodGrid").innerHTML = `
+          <div class="kas-box"><div class="lbl">Saldo Awal Periode</div><div class="val num">${kasRp(m.opening_cash_balance)}</div></div>
+          <div class="kas-box"><div class="lbl">Total Masuk</div><div class="val num in">${kasRp(m.period_cash_in)}</div></div>
+          <div class="kas-box"><div class="lbl">Total Keluar</div><div class="val num out">${kasRp(m.period_cash_out)}</div></div>
+          <div class="kas-box"><div class="lbl">Saldo Akhir Periode</div><div class="val num">${kasRp(m.closing_cash_balance)}</div></div>`;
+
+        kas.rows = m.mutations || [];
+        if (!kas.rows.length) {
+          wrap.innerHTML = `<div class="empty">Belum ada mutasi kas pada periode ini.</div>`;
+        } else {
+          wrap.innerHTML = `
+            <table>
+              <thead><tr><th>Tanggal</th><th>Jenis</th><th class="num">Nominal</th><th class="num">Saldo Cash</th><th>Status</th><th class="chev-col"></th></tr></thead>
+              <tbody>
+                ${kas.rows.map((r, idx) => {
+                  const isManual = r.ref_doctype === "Branch Cash Mutation";
+                  const statusHtml = isManual
+                    ? (Number(r.docstatus) === 0 ? `<span class="status-tag status-draft">Menunggu Verifikasi</span>` : `<span class="status-tag status-submitted">Terverifikasi</span>`)
+                    : `<span class="status-tag">Otomatis</span>`;
+                  const isIn = Number(r.cash_in || 0) > 0;
+                  return `
+                    <tr class="row-clickable" data-idx="${idx}">
+                      <td class="num">${esc(formatDateId(r.posting_date))} ${esc(String(r.posting_time || "").slice(0, 5))}</td>
+                      <td>${esc(r.jenis)}${r.is_adjustment ? ` <span class="status-tag">Selisih</span>` : ""}${sel === "all" && kasBranchOpts.length > 1 ? `<div class="item-note">${esc(r.pos_profile)}</div>` : ""}</td>
+                      <td class="num ${isIn ? "amt-in" : "amt-out"}">${isIn ? "+" + kasRp(r.cash_in) : "-" + kasRp(r.cash_out)}</td>
+                      <td class="num"><strong>${kasRp(r.running_cash_balance)}</strong></td>
+                      <td>${statusHtml}</td>
+                      <td class="chev-col">${svgIcon("chevron-right", 14, "row-chevron")}</td>
+                    </tr>`;
+                }).join("")}
+              </tbody>
+            </table>`;
+        }
+      } catch (err) {
+        wrap.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+      } finally {
+        kas.loading = false;
+        wrap.classList.remove("is-loading");
+      }
+    }
+    $("kasTableWrap").addEventListener("click", (e) => {
+      const tr = e.target.closest("tr[data-idx]");
+      if (tr) openKasRowDetail(Number(tr.dataset.idx));
+    });
+
+    function openKasModal(title, sub, bodyHtml, footerHtml) {
+      $("modalTitle").textContent = title;
+      $("modalSub").textContent = sub;
+      $("modalBody").innerHTML = bodyHtml;
+      $("modalFooter").innerHTML = footerHtml || "";
+      $("modalFooter").style.display = footerHtml ? "flex" : "none";
+      $("detailModal").classList.add("open");
+      document.body.classList.add("modal-open");
+    }
+
+    function openKasRowDetail(idx) {
+      const r = kas.rows[idx];
+      if (!r) return;
+      const isPending = r.ref_doctype === "Branch Cash Mutation" && Number(r.docstatus) === 0;
+      const isIn = Number(r.cash_in || 0) > 0;
+      const statusLbl = isPending ? "Menunggu Verifikasi (belum masuk saldo)" : (r.verification_status || "Terverifikasi");
+      openKasModal(
+        r.ref_name,
+        `${r.pos_profile} · ${formatDateId(r.posting_date)} ${String(r.posting_time || "").slice(0, 5)}`,
+        `
+          <div class="meta-grid">
+            <div class="meta-item"><div class="lbl">Jenis</div><div class="val">${esc(r.jenis)}${r.is_adjustment ? " (Selisih)" : ""}</div></div>
+            <div class="meta-item"><div class="lbl">Nominal</div><div class="val num">${isIn ? "+" + kasRp(r.cash_in) : "-" + kasRp(r.cash_out)}</div></div>
+            <div class="meta-item"><div class="lbl">Saldo Cash</div><div class="val num">${kasRp(r.running_cash_balance)}</div></div>
+            <div class="meta-item"><div class="lbl">Via / Metode</div><div class="val">${esc(r.payment_method || "-")}</div></div>
+            <div class="meta-item"><div class="lbl">Status</div><div class="val">${esc(statusLbl)}</div></div>
+            <div class="meta-item"><div class="lbl">Penginput</div><div class="val">${esc(r.created_by || "-")}</div></div>
+          </div>
+          <div class="neutral-note"><strong>Keterangan:</strong> ${esc(r.notes || "-")}</div>
+          ${r.proof_image ? `<div class="field-lbl">Bukti Foto</div><a href="${esc(r.proof_image)}" target="_blank" rel="noopener"><img class="kas-proof" src="${esc(r.proof_image)}" alt="Bukti mutasi" /></a>` : ""}`,
+        isPending ? `<button type="button" class="danger" id="kasDelBtn">Hapus</button><button type="button" class="primary" id="kasEditBtn">Ubah</button>` : ""
+      );
+      if (!isPending) return;
+      $("kasEditBtn").addEventListener("click", () => openKasMutationModal(r));
+      $("kasDelBtn").addEventListener("click", async () => {
+        if (!(await showConfirm({ title: "Hapus Mutasi", message: "Hapus mutasi kas yang belum diverifikasi ini?", confirmText: "Hapus", danger: true }))) return;
+        const btn = $("kasDelBtn");
+        setBtnLoading(btn, true, "Menghapus...");
+        try {
+          await kasCall("delete_cash_mutation", { name: r.ref_name });
+          closeModal();
+          showToast("Mutasi dihapus");
+          loadKas();
+        } catch (err) {
+          showToast(err.message || String(err));
+        } finally {
+          setBtnLoading(btn, false);
+        }
+      });
+    }
+
+    function openKasMutationModal(row) {
+      const editing = Boolean(row);
+      const typeOpts = KAS_TYPES.slice();
+      if (editing && !typeOpts.some((t) => t.value === row.jenis)) typeOpts.push({ value: row.jenis, label: row.jenis });
+      const branchOpts = BRANCHES.map((b) => ({ value: b.name, label: b.name }));
+      const selBranch = kasBranchDD.value;
+      const initBranch = editing ? row.pos_profile : (selBranch && selBranch !== "all" ? selBranch : (branchOpts[0] ? branchOpts[0].value : ""));
+      const initAmt = editing ? Math.round(Number(row.cash_in || row.cash_out || 0)) : 0;
+
+      openKasModal(
+        editing ? "Ubah Mutasi Kas" : "Catat Mutasi Kas",
+        "Mutasi berstatus Menunggu Verifikasi hingga disetujui Owner",
+        `
+          <form id="kasMutForm">
+            <div class="field-row"><label class="field-lbl">Cabang<span class="req">*</span></label><div id="kmBranchDD"></div></div>
+            <div class="field-row"><label class="field-lbl">Tanggal<span class="req">*</span></label><input class="kas-input" id="kmDate" type="date" value="${esc(editing ? row.posting_date : TODAY)}" required /></div>
+            <div class="field-row"><label class="field-lbl">Jenis Mutasi<span class="req">*</span></label><div id="kmTypeDD"></div></div>
+            <div class="field-row"><label class="field-lbl">Nominal<span class="req">*</span></label><input class="kas-input num" id="kmAmount" type="text" inputmode="numeric" required placeholder="Rp 0" value="${initAmt ? esc(kasRupiahInput(initAmt)) : ""}" /></div>
+            <div class="field-row"><label class="field-lbl">Via / Metode (opsional)</label><input class="kas-input" id="kmVia" type="text" value="${esc(editing ? row.payment_method : "BSI")}" placeholder="Mis. BSI, BCA, Tunai" /></div>
+            <div class="field-row"><label class="field-lbl">Keterangan</label><input class="kas-input" id="kmNotes" type="text" value="${esc(editing ? row.notes : "")}" placeholder="Mis. Setor ke Owner" /></div>
+            <div class="field-row">
+              <label class="field-lbl">Bukti Foto / Struk (opsional)</label>
+              ${editing && row.proof_image ? `<div class="kpi-sub" style="margin-bottom:6px;">Bukti saat ini: <a href="${esc(row.proof_image)}" target="_blank" rel="noopener">lihat</a> (pilih file baru untuk mengganti)</div>` : ""}
+              <input id="kmProof" type="file" accept="image/*" style="display:none;" />
+              <div class="kas-dz" id="kmDz">Klik untuk pilih gambar</div>
+            </div>
+          </form>`,
+        `<button type="button" id="kmCancelBtn">Batal</button><button type="submit" class="primary" id="kmSubmitBtn" form="kasMutForm">Simpan</button>`
+      );
+
+      const branchDD = createDropdown($("kmBranchDD"), branchOpts, initBranch, () => {}, { noPersist: true });
+      if (editing || branchOpts.length <= 1) branchDD.setDisabled(true);
+      const typeDD = createDropdown($("kmTypeDD"), typeOpts, editing ? row.jenis : "Setor ke Owner / Bank", (t) => {
+        if (t === "Setor ke Owner / Bank" && !$("kmVia").value) $("kmVia").value = "BSI";
+        else if (t === "Pengeluaran Kas" && !$("kmVia").value) $("kmVia").value = "Tunai";
+      }, { noPersist: true });
+      $("kmCancelBtn").addEventListener("click", closeModal);
+      $("kmAmount").addEventListener("input", () => { $("kmAmount").value = kasRupiahInput($("kmAmount").value); });
+      $("kmDz").addEventListener("click", () => $("kmProof").click());
+      $("kmProof").addEventListener("change", () => {
+        const f = $("kmProof").files && $("kmProof").files[0];
+        $("kmDz").textContent = f ? f.name : "Klik untuk pilih gambar";
+      });
+
+      $("kasMutForm").addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const amt = kasDigits($("kmAmount").value);
+        if (amt <= 0) { showToast("Nominal harus lebih besar dari Rp 0."); $("kmAmount").focus(); return; }
+        const btn = $("kmSubmitBtn");
+        setBtnLoading(btn, true, "Menyimpan...");
+        try {
+          let proofUrl = null;
+          const file = $("kmProof").files && $("kmProof").files[0];
+          if (file) {
+            const fd = new FormData();
+            fd.append("file", file);
+            fd.append("is_private", "0");
+            const up = await kasFetch("/api/method/upload_file", { method: "POST", credentials: "same-origin", headers: { "X-Frappe-CSRF-Token": CSRF_TOKEN }, body: fd });
+            proofUrl = (up && up.file_url) || null;
+          }
+          const body = {
+            posting_date: $("kmDate").value, mutation_type: typeDD.value, amount: amt,
+            via_account: $("kmVia").value.trim(), notes: $("kmNotes").value.trim()
+          };
+          if (editing) {
+            body.name = row.ref_name;
+            if (proofUrl) body.proof_image = proofUrl;
+            await kasCall("update_cash_mutation", body);
+          } else {
+            body.pos_profile = branchDD.value;
+            body.proof_image = proofUrl;
+            await kasCall("create_cash_mutation", body);
+          }
+          closeModal();
+          showToast(editing ? "Mutasi diperbarui" : "Mutasi dicatat");
+          loadKas();
+        } catch (err) {
+          showToast(err.message || String(err));
+        } finally {
+          setBtnLoading(btn, false);
+        }
+      });
+    }
+
     if (window.MenuManager) {
       window.MenuManager.init({ csrfToken: CSRF_TOKEN, branches: BRANCHES, toast: showToast });
     }
-    const initPage = location.hash === "#menu" ? "menu" : "stok";
+    const initPage = ["#menu", "#kas"].includes(location.hash) ? location.hash.slice(1) : "stok";
     navigateTo(initPage);
-    if (initPage !== "menu") loadStok();
+    if (initPage === "stok") loadStok();
   </script>
 </body>
 </html>

@@ -602,11 +602,9 @@
     .stock-sheet .col-name button:focus-visible { outline: 2px solid var(--text-color); }
     .stock-sheet input { width: 84px; text-align: right; }
     .stock-sheet .col-note { min-width: 180px; max-width: 320px; white-space: normal; text-align: left; }
-    .stock-sheet .po-day { text-align: center; min-width: 64px; }
-    .stock-sheet td.po-busy, .stock-sheet th.po-busy { background: #FFF8DB; }
-    .stock-sheet td.po-today, .stock-sheet th.po-today { box-shadow: inset 2px 0 0 var(--text-color), inset -2px 0 0 var(--text-color); }
-    .stock-sheet td.po-cell { cursor: pointer; text-align: center; }
-    .stock-sheet td.po-cell:hover { outline: 1px solid var(--text-color); }
+    .stock-sheet th.po-today { font-weight: 700; }
+    .stock-sheet td.po-cell { cursor: pointer; }
+    .stock-sheet td.po-cell:hover { background: #FAFAFA; }
     tr.clickable:hover td { background: #FAFAFA; }
     td.chev-col, th.chev-col { width: 24px; padding-left: 2px; padding-right: 6px; text-align: right; }
     .row-chevron { color: var(--text-light); opacity: 0.45; vertical-align: middle; transition: opacity 120ms ease, transform 120ms ease, color 120ms ease; }
@@ -1332,7 +1330,7 @@
 
           <div class="card table-card">
             <div class="table-toolbar">
-              <div class="tt-left"><strong id="poPayTitle">Status Pembayaran Pre-Order</strong></div>
+              <div class="tt-left"><span class="kpi-sub" id="poPayTitle">Status Pembayaran Pre-Order</span></div>
               <div class="tt-right"><span class="kpi-sub" id="poPayCount"></span></div>
             </div>
             <div class="table-card-body">
@@ -1348,7 +1346,6 @@
               <div class="dd-slot" id="rmPeriodSlot"></div>
               <div class="range-slot" id="rmRangeSlot"></div>
               <div class="dd-slot" id="rmBranchSlot"></div>
-              <div class="dd-slot" id="rmSourceSlot" title="Sumber stok kirim"></div>
               <button type="button" class="icon-btn" id="rmResetBtn" title="Reset Filter" aria-label="Reset Filter"></button>
             </div>
             <div class="lt-right">
@@ -1996,6 +1993,25 @@
       }
     }
 
+    // Cetak lewat dialog print browser (tanpa mengunduh file ke komputer)
+    async function printHtml(url, btn) {
+      if (btn) setBtnLoading(btn, true, "Memproses...");
+      try {
+        const res = await fetch(url, { credentials: "same-origin" });
+        if (!res.ok) throw new Error(parseResponseError(res, await res.text(), "laporan"));
+        const html = await res.text();
+        const frame = document.createElement("iframe");
+        frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
+        document.body.appendChild(frame);
+        await new Promise((resolve) => { frame.onload = resolve; frame.srcdoc = html; });
+        frame.contentWindow.focus();
+        frame.contentWindow.print();
+        setTimeout(() => frame.remove(), 60000);
+      } finally {
+        if (btn) setBtnLoading(btn, false);
+      }
+    }
+
     /* ============ HYDRATE STATIC ICONS & SIDEBAR ============ */
     document.querySelectorAll("#sidebarNav .sb-item").forEach((btn) => {
       const icon = SIDEBAR_ICONS[btn.dataset.page] || "layout-dashboard";
@@ -2420,35 +2436,7 @@
               const br = tr.dataset.branch;
               if (!br) return;
               fRingkasan.branchDD.setValue(br);
-              popovers.add((open) => { if (!open) $("topExportWrap").classList.remove("open"); });
-    $("topExportTrigger").addEventListener("click", (e) => {
-      e.stopPropagation();
-      const wrap = $("topExportWrap");
-      const willOpen = !wrap.classList.contains("open");
-      popovers.forEach((fn) => fn(false));
-      if (willOpen) wrap.classList.add("open");
-    });
-    $("topExportPdfBtn").addEventListener("click", () => {
-      $("topExportWrap").classList.remove("open");
-      const trig = $("topExportTrigger");
-      if (state.activePage === "produk") downloadFile(`/api/method/export_product_sales_pdf?${fProduk.getParams().toString()}`, "Qty_Produk.pdf", trig).catch((e) => showError(e.message));
-      else if (state.activePage === "bahan-baku") downloadFile(`/api/method/export_raw_material_pdf?${fBahan.getParams().toString()}`, "Bahan_Baku.pdf", trig).catch((e) => showError(e.message));
-    });
-    $("topExportExcelBtn").addEventListener("click", () => {
-      $("topExportWrap").classList.remove("open");
-      const trig = $("topExportTrigger");
-      if (state.activePage === "produk") downloadFile(`/api/method/export_product_sales_excel?${fProduk.getParams().toString()}`, "Qty_Produk.xlsx", trig).catch((e) => showError(e.message));
-      else if (state.activePage === "bahan-baku") downloadFile(`/api/method/export_raw_material_excel?${fBahan.getParams().toString()}`, "Bahan_Baku.xlsx", trig).catch((e) => showError(e.message));
-    });
-
-    $("topMenuCreateBtn").addEventListener("click", () => {
-      if (window.MenuManager) window.MenuManager.openCreateModal();
-    });
-    if (window.MenuManager) {
-      window.MenuManager.init({ csrfToken: CSRF_TOKEN, branches: BRANCHES_META, toast: showToast });
-    }
-    syncOwnerTopbar();
-    loadRingkasan();
+              loadRingkasan();
             });
           });
         }
@@ -2848,7 +2836,7 @@
       const today = todayISO();
       const meta = dates.map((iso) => {
         const p = parseIsoDate(iso);
-        return { iso, p, dow: DAY_ID[new Date(p.y, p.m - 1, p.d).getDay()], cls: `${totals[iso] ? "po-busy" : ""} ${iso === today ? "po-today" : ""}` };
+        return { iso, p, dow: DAY_ID[new Date(p.y, p.m - 1, p.d).getDay()], cls: iso === today ? "po-today" : "" };
       });
       $("poTableWrap").innerHTML = `
         <table class="stock-sheet">
@@ -2856,7 +2844,7 @@
             <tr>
               <th class="col-no">No</th>
               <th class="col-name">Nama Menu</th>
-              ${meta.map((m) => `<th class="num po-day ${m.cls}">${m.dow}, ${m.p.d} ${esc(MONTHS_ID[m.p.m - 1] || "")}</th>`).join("")}
+              ${meta.map((m) => `<th class="num ${m.cls}">${m.dow}, ${m.p.d} ${esc(MONTHS_ID[m.p.m - 1] || "")}</th>`).join("")}
               <th class="num">Total</th>
             </tr>
           </thead>
@@ -2867,7 +2855,7 @@
                 <td class="col-name"><button type="button">${esc(it.item_name)}</button></td>
                 ${meta.map((m) => {
                   const c = it.cells[m.iso];
-                  return c ? `<td class="num po-cell ${m.cls}" data-day="${m.iso}">${fmtNum(c.qty)}</td>` : `<td class="num ${m.cls}">-</td>`;
+                  return c ? `<td class="num po-cell" data-day="${m.iso}">${fmtNum(c.qty)}</td>` : `<td class="num">-</td>`;
                 }).join("")}
                 <td class="num">${fmtNum(it.total)}</td>
               </tr>`).join("")}
@@ -2921,7 +2909,7 @@
                 <td>${esc(p.name)}</td>
                 <td class="num">${fmtRp(p.grand_total)}</td>
                 <td class="num">${p.paid > 0 ? fmtRp(p.paid) : "-"}</td>
-                <td class="num" style="${p.outstanding > 0 ? "color:var(--down);font-weight:600;" : ""}">${p.outstanding > 0 ? fmtRp(p.outstanding) : "-"}</td>
+                <td class="num">${p.outstanding > 0 ? fmtRp(p.outstanding) : "-"}</td>
                 <td>${PAY_TAG[p.state]}</td>
               </tr>`).join("")}
           </tbody>
@@ -3058,12 +3046,6 @@
       }
     }
 
-    let rmSource = "";
-    const rmSourceDD = createDropdown($("rmSourceSlot"), [{ value: "", label: "Stok baru" }].concat(
-      (Array.isArray(BRANCHES_META) ? BRANCHES_META : []).filter((b) => b && b.warehouse)
-        .map((b) => ({ value: b.warehouse, label: `Transfer dari ${b.name}` }))
-    ), "", (v) => { rmSource = v; });
-
     const fmtVariance = (v) => v > 0 ? `${fmtNum(v)} (Kurang)` : v < 0 ? `${fmtNum(Math.abs(v))} (Lebih)` : "0";
     const varColor = (v) => v > 0 ? "color:var(--down);font-weight:600;" : (v < 0 ? "color:var(--up);font-weight:600;" : "color:var(--text-muted);");
 
@@ -3080,7 +3062,6 @@
         String(m.item_code || "").toLowerCase().includes(q)
       );
 
-      $("rmSourceSlot").style.display = editable ? "" : "none";
       $("rmHint").textContent = editable ? "Stok Kirim tersimpan otomatis" : "Untuk mengisi: pilih satu cabang dan Hari Ini";
       $("rmCountLabel").textContent = `${fmtNum(filtered.length)} bahan`;
       if (!filtered.length) {
@@ -3204,42 +3185,58 @@
       });
     }
 
-    async function saveStokKirim(inp, rows) {
-      const tr = inp.closest("tr");
-      const m = rows.find((x) => x.item_code === tr.dataset.rmCode);
-      const qty = Number(cleanQtyStr(inp.value, true) || 0);
-      if (!m || qty === Number(m.kirim || 0)) return;
-      inp.disabled = true;
+    // Isian ditampung lalu dikirim sekaligus: server memakai satu Stock Entry per hari per cabang.
+    const kirimQueue = new Map();
+    let kirimTimer = null;
+    let kirimBusy = false;
+    async function flushStokKirim() {
+      if (!kirimQueue.size) return;
+      if (kirimBusy) { kirimTimer = setTimeout(flushStokKirim, 500); return; }
+      const entries = [...kirimQueue].map(([item_code, qty]) => ({ item_code, qty }));
+      kirimQueue.clear();
+      kirimBusy = true;
+      $("rmHint").textContent = "Menyimpan Stok Kirim...";
       try {
         const res = await fetch("/api/method/owner_set_stock_kirim", {
           method: "POST", credentials: "same-origin",
           headers: { "Content-Type": "application/json", "X-Frappe-CSRF-Token": CSRF_TOKEN },
-          body: JSON.stringify({ pos_profile: fBahan.branchDD.value, item_code: m.kirim_code, qty, from_warehouse: rmSource })
+          body: JSON.stringify({ pos_profile: fBahan.branchDD.value, entries })
         });
         if (!res.ok) throw new Error(parseResponseError(res, await res.text(), "Simpan Stok Kirim"));
-        const delta = (await res.json()).message.delta || 0;
-        m.kirim = qty;
-        m.stock_in = Number(m.stock_in || 0) + delta;
-        m.system_stock = Number(m.system_stock || 0) + delta;
-        tr.querySelector('[data-c="sisa"]').textContent = fmtNum(m.system_stock);
-        if (m.has_real_stock) {
-          m.variance = m.system_stock - Number(m.real_stock || 0);
-          const cell = tr.querySelector('[data-c="var"]');
-          cell.textContent = fmtVariance(m.variance);
-          cell.style.cssText = varColor(m.variance);
-        }
-        const table = tr.closest("table");
-        ["kirim", "sisa"].forEach((k) => {
-          const key = k === "kirim" ? "kirim" : "system_stock";
-          table.querySelector(`[data-t="${k}"]`).textContent = fmtNum(rows.reduce((a, r) => a + Number(r[key] || 0), 0));
-        });
-        showToast(`${m.item_name}: stok kirim ${fmtNum(qty)} tersimpan`);
+        $("rmHint").textContent = "Stok Kirim tersimpan otomatis";
+        showToast(`${entries.length} Stok Kirim tersimpan`);
       } catch (err) {
-        inp.value = Number(m.kirim) || "";
         showToast(err.message);
+        loadBahanBaku();
       } finally {
-        inp.disabled = false;
+        kirimBusy = false;
       }
+    }
+    function saveStokKirim(inp, rows) {
+      const tr = inp.closest("tr");
+      const m = rows.find((x) => x.item_code === tr.dataset.rmCode);
+      const qty = Number(cleanQtyStr(inp.value, true) || 0);
+      if (!m || qty === Number(m.kirim || 0)) return;
+      const delta = qty - Number(m.kirim || 0);
+      m.kirim = qty;
+      m.stock_in = Number(m.stock_in || 0) + delta;
+      m.system_stock = Number(m.system_stock || 0) + delta;
+      tr.querySelector('[data-c="sisa"]').textContent = fmtNum(m.system_stock);
+      if (m.has_real_stock) {
+        m.variance = m.system_stock - Number(m.real_stock || 0);
+        const cell = tr.querySelector('[data-c="var"]');
+        cell.textContent = fmtVariance(m.variance);
+        cell.style.cssText = varColor(m.variance);
+      }
+      const table = tr.closest("table");
+      ["kirim", "sisa"].forEach((k) => {
+        const key = k === "kirim" ? "kirim" : "system_stock";
+        table.querySelector(`[data-t="${k}"]`).textContent = fmtNum(rows.reduce((a, r) => a + Number(r[key] || 0), 0));
+      });
+      kirimQueue.set(m.kirim_code, qty);
+      $("rmHint").textContent = "Menyimpan Stok Kirim...";
+      clearTimeout(kirimTimer);
+      kirimTimer = setTimeout(flushStokKirim, 1200);
     }
 
     /* ============ PAGE 6: KAS & MUTASI ============ */
@@ -3894,7 +3891,7 @@
       $("topExportWrap").classList.remove("open");
       const trig = $("topExportTrigger");
       if (state.activePage === "produk") downloadFile(`/api/method/export_product_sales_pdf?${fProduk.getParams().toString()}`, "Qty_Produk.pdf", trig).catch((e) => showError(e.message));
-      else if (state.activePage === "bahan-baku") downloadFile(`/api/method/export_raw_material_pdf?${fBahan.getParams().toString()}`, "Bahan_Baku.pdf", trig).catch((e) => showError(e.message));
+      else if (state.activePage === "bahan-baku") printHtml(`/api/method/export_raw_material_print?${fBahan.getParams().toString()}`, trig).catch((e) => showError(e.message));
     });
     $("topExportExcelBtn").addEventListener("click", () => {
       $("topExportWrap").classList.remove("open");

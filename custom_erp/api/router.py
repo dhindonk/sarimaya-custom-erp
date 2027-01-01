@@ -20,7 +20,7 @@ LEGACY_METHOD_MAP = {
     "export_product_sales_excel": "custom_erp.api.owner_export.export_product_sales_excel",
     "export_product_sales_pdf": "custom_erp.api.owner_export.export_product_sales_pdf",
     "export_raw_material_excel": "custom_erp.api.owner_export.export_raw_material_excel",
-    "export_raw_material_pdf": "custom_erp.api.owner_export.export_raw_material_pdf",
+    "export_raw_material_print": "custom_erp.api.owner_export.export_raw_material_print",
     "get_courier_items": "custom_erp.api.stock.get_courier_items",
     "custom_create_stock_entry": "custom_erp.api.stock.custom_create_stock_entry",
     "get_stock_entry_history": "custom_erp.api.stock.get_stock_entry_history",
