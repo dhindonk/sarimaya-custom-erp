@@ -911,10 +911,12 @@ def owner_invoices():
     """
     union_params = [start_date, end_date] + pi_p + search_pi_p + [start_date, end_date] + si_p + search_si_p
 
-    total_count = frappe.db.sql(f"SELECT COUNT(*) AS cnt FROM ({base_union}) t", union_params, as_dict=True)[0]["cnt"]
+    doc_type = frappe.form_dict.get("doc_type")
+    type_sql, type_p = ("WHERE doctype = %s", [doc_type]) if doc_type in ("POS Invoice", "Sales Invoice") else ("", [])
+    total_count = frappe.db.sql(f"SELECT COUNT(*) AS cnt FROM ({base_union}) t {type_sql}", union_params + type_p, as_dict=True)[0]["cnt"]
     rows = frappe.db.sql(
-        f"SELECT * FROM ({base_union}) t ORDER BY posting_date DESC, posting_time DESC LIMIT %s OFFSET %s",
-        union_params + [page_size, offset],
+        f"SELECT * FROM ({base_union}) t {type_sql} ORDER BY posting_date DESC, posting_time DESC LIMIT %s OFFSET %s",
+        union_params + type_p + [page_size, offset],
         as_dict=True,
     )
 
@@ -1034,229 +1036,86 @@ def owner_invoice_detail(doctype=None, name=None):
 
 @frappe.whitelist()
 def owner_preorders():
+    """Lembar Excel: menu (baris) x tanggal (kolom). view=orders -> Sales Order per delivery_date; view=invoices -> Sales Invoice non-POS per posting_date."""
     require_owner_access()
     fd = frappe.form_dict
-    view = (fd.get("view") or "orders").strip().lower()
-    branch_filter = fd.get("branch_filter") or "all"
-    from_date = (fd.get("from_date") or "").strip()
-    to_date = (fd.get("to_date") or "").strip()
+    view = "invoices" if (fd.get("view") or "").strip().lower() == "invoices" else "orders"
     status_filter = (fd.get("status_filter") or "").strip()
     search = (fd.get("search") or "").strip()
-    page = max(1, int(fd.get("page") or 1))
-    page_size = min(500, max(1, int(fd.get("page_size") or 20)))
-    offset = (page - 1) * page_size
+    start = _parse_date(fd.get("from_date"), datetime.date.today())
+    end = _parse_date(fd.get("to_date"), start + datetime.timedelta(days=6))
+    if end < start:
+        start, end = end, start
+    if (end - start).days > 61:
+        frappe.throw("Rentang tanggal maksimal 62 hari.")
 
-    _, warehouse = _resolve_branch(branch_filter)
-    today_dt = datetime.date.today()
-    today_str = today_dt.isoformat()
-
+    _, warehouse = _resolve_branch(fd.get("branch_filter") or "all")
     if view == "invoices":
-        clauses = ["IFNULL(si.is_pos, 0) = 0", "IFNULL(si.is_consolidated, 0) = 0", "si.docstatus IN (0, 1)"]
-        params = []
-        if from_date and to_date:
-            clauses.append("si.posting_date BETWEEN %s AND %s")
-            params.extend([from_date, to_date])
-        elif from_date:
-            clauses.append("si.posting_date >= %s")
-            params.append(from_date)
-        elif to_date:
-            clauses.append("si.posting_date <= %s")
-            params.append(to_date)
-        if warehouse:
-            clauses.append("si.set_warehouse = %s")
-            params.append(warehouse)
-        if status_filter and status_filter != "all":
-            clauses.append("si.status = %s")
-            params.append(status_filter)
-        if search:
-            like = f"%{search}%"
-            clauses.append("(si.name LIKE %s OR si.customer_name LIKE %s OR si.customer LIKE %s)")
-            params.extend([like, like, like])
-
-        where_sql = " AND ".join(clauses)
-        sum_row = frappe.db.sql(f"""
-            SELECT
-                COUNT(si.name) AS total_invoices,
-                IFNULL(SUM(si.grand_total), 0) AS total_amount,
-                IFNULL(SUM(CASE WHEN si.docstatus = 1 THEN IFNULL(si.outstanding_amount, 0) ELSE 0 END), 0) AS total_outstanding,
-                SUM(CASE WHEN si.docstatus = 1 AND IFNULL(si.outstanding_amount, 0) > 0 THEN 1 ELSE 0 END) AS unpaid_count
-            FROM `tabSales Invoice` si
-            WHERE {where_sql}
-        """, params, as_dict=True)[0]
-
-        rows = frappe.db.sql(f"""
-            SELECT
-                si.name,
-                si.posting_date,
-                si.due_date,
-                IFNULL(NULLIF(si.customer_name, ''), IFNULL(si.customer, '')) AS customer_name,
-                COALESCE(NULLIF(pp.name, ''), NULLIF(si.set_warehouse, ''), '') AS branch,
-                COALESCE(NULLIF(si.custom_order_source, ''), 'Takeaway') AS custom_order_source,
-                COALESCE(NULLIF(si.status, ''), CASE WHEN si.docstatus = 0 THEN 'Draft' ELSE 'Submitted' END) AS status,
-                si.grand_total,
-                IFNULL(si.outstanding_amount, 0) AS outstanding_amount,
-                si.docstatus
-            FROM `tabSales Invoice` si
-            LEFT JOIN `tabPOS Profile` pp ON pp.warehouse = si.set_warehouse
-            WHERE {where_sql}
-            ORDER BY si.posting_date DESC, si.creation DESC
-            LIMIT %s OFFSET %s
-        """, params + [page_size, offset], as_dict=True)
-
-        total_count = int(sum_row["total_invoices"] or 0)
-        invoices = [
-            {
-                "name": r["name"],
-                "doctype": "Sales Invoice",
-                "posting_date": str(r["posting_date"]) if r["posting_date"] else "",
-                "due_date": str(r["due_date"]) if r["due_date"] else "",
-                "customer_name": r["customer_name"] or "",
-                "branch": r["branch"] or "",
-                "custom_order_source": r["custom_order_source"] or "",
-                "status": r["status"] or "",
-                "grand_total": flt(r["grand_total"]),
-                "outstanding_amount": flt(r["outstanding_amount"]),
-                "docstatus": int(r["docstatus"] or 0),
-            }
-            for r in rows
-        ]
-        return {
-            "view": "invoices",
-            "date_range": {"from_date": from_date, "to_date": to_date},
-            "summary": {
-                "total_invoices": total_count,
-                "total_amount": flt(sum_row["total_amount"]),
-                "total_outstanding": flt(sum_row["total_outstanding"]),
-                "unpaid_count": int(sum_row["unpaid_count"] or 0),
-            },
-            "invoices": invoices,
-            "total_count": total_count,
-            "page": page,
-            "page_size": page_size,
-            "has_more": (offset + len(invoices)) < total_count,
-        }
-
-    # Default view == "orders" (Sales Order Pre-Orders)
-    if not from_date and not to_date:
-        from_date = today_str
-        to_date = (today_dt + datetime.timedelta(days=30)).isoformat()
-
-    clauses = ["so.docstatus IN (0, 1)"]
-    params = []
-    if from_date and to_date:
-        clauses.append("so.delivery_date BETWEEN %s AND %s")
-        params.extend([from_date, to_date])
-    elif from_date:
-        clauses.append("so.delivery_date >= %s")
-        params.append(from_date)
-    elif to_date:
-        clauses.append("so.delivery_date <= %s")
-        params.append(to_date)
+        doc, child, date_col, wh_col = "Sales Invoice", "Sales Invoice Item", "posting_date", "set_warehouse"
+        clauses = ["IFNULL(d.is_pos, 0) = 0", "IFNULL(d.is_consolidated, 0) = 0", "d.docstatus IN (0, 1)"]
+    else:
+        doc, child, date_col, wh_col = "Sales Order", "Sales Order Item", "delivery_date", "set_warehouse"
+        clauses = ["d.docstatus IN (0, 1)"]
+    clauses.append(f"d.{date_col} BETWEEN %s AND %s")
+    params = [str(start), str(end)]
     if warehouse:
-        clauses.append("so.set_warehouse = %s")
+        clauses.append(f"d.{wh_col} = %s")
         params.append(warehouse)
     if status_filter and status_filter != "all":
-        clauses.append("so.status = %s")
+        clauses.append("d.status = %s")
         params.append(status_filter)
     if search:
         like = f"%{search}%"
-        clauses.append(
-            "(so.name LIKE %s OR so.customer_name LIKE %s OR so.customer LIKE %s OR IFNULL(so.custom_recipient_name, '') LIKE %s)"
-        )
-        params.extend([like, like, like, like])
+        clauses.append("(d.name LIKE %s OR d.customer_name LIKE %s OR d.customer LIKE %s OR c.item_name LIKE %s)")
+        params.extend([like] * 4)
 
-    where_sql = " AND ".join(clauses)
-    sum_row = frappe.db.sql(f"""
+    rows = frappe.db.sql(f"""
         SELECT
-            COUNT(so.name) AS total_orders,
-            IFNULL(SUM(so.total_qty), 0) AS total_qty,
-            IFNULL(SUM(so.grand_total), 0) AS total_amount,
-            SUM(CASE WHEN so.delivery_date >= %s AND so.status NOT IN ('Completed', 'Closed', 'Cancelled') THEN 1 ELSE 0 END) AS upcoming_count
-        FROM `tabSales Order` so
-        WHERE {where_sql}
-    """, [today_str] + params, as_dict=True)[0]
-
-    recap_rows = frappe.db.sql(f"""
-        SELECT
-            soi.item_code,
-            IFNULL(NULLIF(i.item_name, ''), IFNULL(NULLIF(soi.item_name, ''), soi.item_code)) AS item_name,
+            c.item_code,
+            IFNULL(NULLIF(i.item_name, ''), IFNULL(NULLIF(c.item_name, ''), c.item_code)) AS item_name,
             IFNULL(NULLIF(i.item_group, ''), 'Uncategorized') AS item_group,
-            IFNULL(SUM(soi.qty), 0) AS total_qty,
-            COUNT(DISTINCT soi.parent) AS order_count
-        FROM `tabSales Order Item` soi
-        INNER JOIN `tabSales Order` so ON so.name = soi.parent
-        LEFT JOIN `tabItem` i ON i.name = soi.item_code
-        WHERE {where_sql}
-        GROUP BY soi.item_code, item_name, item_group
-        ORDER BY total_qty DESC
+            d.{date_col} AS day,
+            d.name,
+            d.docstatus,
+            IFNULL(NULLIF(d.customer_name, ''), IFNULL(d.customer, '')) AS customer_name,
+            COALESCE(NULLIF(d.status, ''), CASE WHEN d.docstatus = 0 THEN 'Draft' ELSE 'Submitted' END) AS status,
+            c.qty
+        FROM `tab{child}` c
+        INNER JOIN `tab{doc}` d ON d.name = c.parent
+        LEFT JOIN `tabItem` i ON i.name = c.item_code
+        WHERE {" AND ".join(clauses)}
+        ORDER BY d.{date_col} ASC, d.creation ASC
     """, params, as_dict=True)
 
-    menu_recap = [
-        {
-            "item_code": r["item_code"],
-            "item_name": r["item_name"],
-            "item_group": r["item_group"],
-            "total_qty": flt(r["total_qty"]),
-            "order_count": int(r["order_count"] or 0),
-        }
-        for r in recap_rows
-    ]
-
-    order_rows = frappe.db.sql(f"""
-        SELECT
-            so.name,
-            so.transaction_date,
-            so.delivery_date,
-            IFNULL(so.custom_delivery_time, '') AS custom_delivery_time,
-            IFNULL(NULLIF(so.customer_name, ''), IFNULL(so.customer, '')) AS customer_name,
-            COALESCE(NULLIF(pp.name, ''), NULLIF(so.set_warehouse, ''), '') AS branch,
-            IFNULL(so.custom_delivery_method, '') AS custom_delivery_method,
-            IFNULL(so.custom_recipient_name, '') AS custom_recipient_name,
-            COALESCE(NULLIF(so.status, ''), CASE WHEN so.docstatus = 0 THEN 'Draft' ELSE 'Submitted' END) AS status,
-            IFNULL(so.total_qty, 0) AS total_qty,
-            so.grand_total,
-            so.docstatus
-        FROM `tabSales Order` so
-        LEFT JOIN `tabPOS Profile` pp ON pp.warehouse = so.set_warehouse
-        WHERE {where_sql}
-        ORDER BY so.delivery_date ASC, so.custom_delivery_time ASC, so.creation DESC
-        LIMIT %s OFFSET %s
-    """, params + [page_size, offset], as_dict=True)
-
-    total_count = int(sum_row["total_orders"] or 0)
-    orders = [
-        {
-            "name": r["name"],
-            "transaction_date": str(r["transaction_date"]) if r["transaction_date"] else "",
-            "delivery_date": str(r["delivery_date"]) if r["delivery_date"] else "",
-            "custom_delivery_time": str(r["custom_delivery_time"] or ""),
-            "customer_name": r["customer_name"] or "",
-            "branch": r["branch"] or "",
-            "custom_delivery_method": r["custom_delivery_method"] or "",
-            "custom_recipient_name": r["custom_recipient_name"] or "",
-            "status": r["status"] or "",
-            "total_qty": flt(r["total_qty"]),
-            "grand_total": flt(r["grand_total"]),
-            "docstatus": int(r["docstatus"] or 0),
-        }
-        for r in order_rows
-    ]
+    dates = [str(start + datetime.timedelta(days=n)) for n in range((end - start).days + 1)]
+    items, day_qty, day_docs = {}, {}, {}
+    for r in rows:
+        day = str(r["day"])
+        qty = flt(r["qty"])
+        it = items.setdefault(r["item_code"], {
+            "item_code": r["item_code"], "item_name": r["item_name"], "item_group": r["item_group"],
+            "total": 0.0, "cells": {},
+        })
+        cell = it["cells"].setdefault(day, {"qty": 0.0, "docs": []})
+        cell["qty"] += qty
+        cell["docs"].append({
+            "name": r["name"], "customer_name": r["customer_name"], "status": r["status"],
+            "docstatus": int(r["docstatus"] or 0), "qty": qty,
+        })
+        it["total"] += qty
+        day_qty[day] = day_qty.get(day, 0.0) + qty
+        day_docs.setdefault(day, set()).add(r["name"])
 
     return {
-        "view": "orders",
-        "date_range": {"from_date": from_date, "to_date": to_date},
+        "view": view,
+        "dates": dates,
+        "items": sorted(items.values(), key=lambda x: (x["item_group"].lower(), x["item_name"].lower())),
+        "day_totals": {d: {"qty": day_qty[d], "docs": len(day_docs[d])} for d in day_qty},
         "summary": {
-            "total_orders": total_count,
-            "total_qty": flt(sum_row["total_qty"]),
-            "total_amount": flt(sum_row["total_amount"]),
-            "upcoming_count": int(sum_row["upcoming_count"] or 0),
+            "total_docs": len({n for s in day_docs.values() for n in s}),
+            "total_qty": sum(day_qty.values()),
+            "busy_days": len(day_qty),
         },
-        "menu_recap": menu_recap,
-        "orders": orders,
-        "total_count": total_count,
-        "page": page,
-        "page_size": page_size,
-        "has_more": (offset + len(orders)) < total_count,
     }
 
 

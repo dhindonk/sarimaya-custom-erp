@@ -1125,6 +1125,7 @@
               <th class="ctr">Stok Terbuang</th>
               <th class="ctr">Pre Order</th>
               ${showLusa ? `<th class="ctr">PO Lusa</th>` : ""}
+              <th class="col-note">Catatan</th>
             </tr>
           </thead>
           <tbody>
@@ -1135,7 +1136,7 @@
                 <tr data-code="${esc(r.item_code)}">
                   <td class="col-no num">${i + 1}</td>
                   <td class="col-name"><span class="row-title">${esc(r.item_name || r.item_code)}</span></td>
-                  <td class="num ctr">${fmtNum(r.opening_stock ?? 0)} ${esc(r.uom || "")}${r.opening_from_real ? "" : `<div class="item-note">sistem</div>`}</td>
+                  <td class="num ctr">${fmtNum(r.opening_stock ?? 0)} ${esc(r.uom || "")}</td>
                   <td class="num ctr">${fmtNum(r.kirim ?? r.stock_in ?? 0)}</td>
                   <td class="num ctr">${fmtNum(r.stock_out ?? r.qty_used ?? 0)}</td>
                   <td class="num ctr">${fmtNum(sys)}</td>
@@ -1145,6 +1146,7 @@
                   <td class="ctr editable-td" data-field="wasted_qty">${renderDisplayCellHtml("wasted_qty", ed)}</td>
                   <td class="num ctr">${Number(r.po_qty) ? fmtNum(r.po_qty) : "-"}</td>
                   ${showLusa ? `<td class="num ctr">${Number(r.po_lusa_qty) ? fmtNum(r.po_lusa_qty) : "-"}</td>` : ""}
+                  <td class="col-note editable-td" data-field="notes">${renderDisplayCellHtml("notes", ed)}</td>
                 </tr>`;
             }).join("")}
           </tbody>
@@ -1162,6 +1164,7 @@
               <td class="num ctr" style="${totWaste > 0 ? "color:var(--down);" : ""}">${fmtNum(totWaste)}</td>
               <td class="num ctr">${sumOf("po_qty")}</td>
               ${showLusa ? `<td class="num ctr">${sumOf("po_lusa_qty")}</td>` : ""}
+              <td></td>
             </tr>
           </tfoot>
         </table>`;
