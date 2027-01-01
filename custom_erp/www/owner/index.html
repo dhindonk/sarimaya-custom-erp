@@ -601,6 +601,12 @@
     .stock-sheet .col-name button { all: unset; cursor: pointer; font-weight: 500; }
     .stock-sheet .col-name button:focus-visible { outline: 2px solid var(--text-color); }
     .stock-sheet input { width: 84px; text-align: right; }
+    .stock-sheet .col-note { min-width: 180px; max-width: 320px; white-space: normal; text-align: left; }
+    .stock-sheet .po-day { text-align: center; min-width: 64px; }
+    .stock-sheet td.po-busy, .stock-sheet th.po-busy { background: #FFF8DB; }
+    .stock-sheet td.po-today, .stock-sheet th.po-today { box-shadow: inset 2px 0 0 var(--text-color), inset -2px 0 0 var(--text-color); }
+    .stock-sheet td.po-cell { cursor: pointer; text-align: center; }
+    .stock-sheet td.po-cell:hover { outline: 1px solid var(--text-color); }
     tr.clickable:hover td { background: #FAFAFA; }
     td.chev-col, th.chev-col { width: 24px; padding-left: 2px; padding-right: 6px; text-align: right; }
     .row-chevron { color: var(--text-light); opacity: 0.45; vertical-align: middle; transition: opacity 120ms ease, transform 120ms ease, color 120ms ease; }
@@ -1238,6 +1244,11 @@
 
         <!-- PAGE 3: RIWAYAT TRANSAKSI -->
         <section id="page-transaksi" class="page-view">
+          <div class="sub-tabs" id="txTypeTabs">
+            <button type="button" class="sub-tab-btn active" data-type="">Semua</button>
+            <button type="button" class="sub-tab-btn" data-type="POS Invoice">POS Invoice</button>
+            <button type="button" class="sub-tab-btn" data-type="Sales Invoice">Sales Invoice</button>
+          </div>
           <div class="local-toolbar">
             <div class="lt-left">
               <div class="dd-slot" id="tPeriodSlot"></div>
@@ -1305,11 +1316,6 @@
 
           <div class="grid-3" id="poSummaryGrid"></div>
 
-          <div class="card" id="poMenuRecapCard" style="display:none;">
-            <div class="card-head"><h2>Rekap Qty Menu (Persiapan Dapur)</h2></div>
-            <div class="table-wrap" id="poMenuRecapWrap"></div>
-          </div>
-
           <div class="card table-card">
             <div class="table-toolbar">
               <div class="tt-left">
@@ -1325,19 +1331,7 @@
               </div>
             </div>
             <div class="table-card-body">
-              <div class="card-head" style="padding-top:12px;margin-bottom:4px;"><h2 id="poTableTitle">Daftar Pre-Order</h2></div>
               <div class="table-wrap" id="poTableWrap"><div class="empty">Memuat data...</div></div>
-            </div>
-            <div class="pagination-bar">
-              <div class="pager-left">
-                <div class="pager-sizes" id="poPageSizes">
-                  <button type="button" class="active" data-size="20">20</button>
-                  <button type="button" data-size="100">100</button>
-                  <button type="button" data-size="500">500</button>
-                </div>
-                <span class="kpi-sub" id="poPagerCount">0 dari 0</span>
-              </div>
-              <button type="button" id="poLoadMoreBtn" style="display:none;">Load More</button>
             </div>
           </div>
         </section>
@@ -2019,8 +2013,8 @@
       isModalLoading: false,
       ringkasan: { loading: false, loaded: false, data: null, trendMetric: "revenue", timeMetric: "revenue" },
       produk: { loading: false, loaded: false, data: null, sortBy: "revenue", sortDir: "desc" },
-      transaksi: { loading: false, loaded: false, rows: [], page: 1, pageSize: 20, total: 0, hasMore: false },
-      preorder: { loading: false, loaded: false, view: "orders", rows: [], page: 1, pageSize: 20, total: 0, hasMore: false, summary: {}, menuRecap: [] },
+      transaksi: { loading: false, loaded: false, docType: "", rows: [], page: 1, pageSize: 20, total: 0, hasMore: false },
+      preorder: { loading: false, loaded: false, view: "orders", data: null },
       bahanBaku: { loading: false, loaded: false, data: null },
       kas: { loading: false, loaded: false, rows: [] }
     };
@@ -2092,7 +2086,7 @@
       { value: "Paid", label: "Paid" },
       { value: "Draft", label: "Draft" }
     ];
-    const poRangePicker = createDateRangePicker($("poRangeSlot"), todayISO(), todayISO(30), () => loadPreorders(true));
+    const poRangePicker = createDateRangePicker($("poRangeSlot"), todayISO(), todayISO(6), () => loadPreorders());
     const poBranchDD = createDropdown($("poBranchSlot"), BRANCHES, "all", () => loadPreorders(true));
     const poStatusDD = createDropdown($("poStatusSlot"), PO_STATUS_ORDERS, "all", () => loadPreorders(true));
 
@@ -2671,6 +2665,7 @@
         params.set("page_size", String(state.transaksi.pageSize));
         const q = $("invoiceSearch").value.trim();
         if (q) params.set("search", q);
+        if (state.transaksi.docType) params.set("doc_type", state.transaksi.docType);
 
         const d = await apiGet("owner_invoices", params);
         const rows = d.invoices || [];
@@ -2809,35 +2804,25 @@
     }
 
     /* ============ PAGE 4: PRE-ORDER & TAGIHAN ============ */
-    async function loadPreorders(reset = false) {
+    const DAY_ID = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+    async function loadPreorders() {
       if (state.preorder.loading) return;
       state.preorder.loading = true;
-      if (reset) state.preorder.page = 1;
       const wrap = $("poTableWrap");
-      if (reset && !state.preorder.loaded) wrap.innerHTML = `<div class="modal-loading">${svgIcon("loader", 16, "spin")} Memuat data...</div>`;
+      if (!state.preorder.loaded) wrap.innerHTML = `<div class="modal-loading">${svgIcon("loader", 16, "spin")} Memuat data...</div>`;
       wrap.classList.add("is-loading");
-      setBtnLoading($("poLoadMoreBtn"), true, "Memuat...");
       setBtnLoading($("poSearchBtn"), true, "Memuat...");
       try {
         const params = new URLSearchParams({
           view: state.preorder.view,
           branch_filter: poBranchDD.value,
           from_date: poRangePicker.from || todayISO(),
-          to_date: poRangePicker.to || todayISO(30),
-          page: String(state.preorder.page),
-          page_size: String(state.preorder.pageSize)
+          to_date: poRangePicker.to || todayISO(6)
         });
         if (poStatusDD.value && poStatusDD.value !== "all") params.set("status_filter", poStatusDD.value);
         const q = $("poSearch").value.trim();
         if (q) params.set("search", q);
-
-        const d = await apiGet("owner_preorders", params);
-        const list = state.preorder.view === "orders" ? (d.orders || []) : (d.invoices || []);
-        state.preorder.rows = reset ? list : state.preorder.rows.concat(list);
-        state.preorder.summary = d.summary || {};
-        state.preorder.menuRecap = d.menu_recap || [];
-        state.preorder.total = Number(d.total_count ?? state.preorder.rows.length);
-        state.preorder.hasMore = Boolean(d.has_more);
+        state.preorder.data = await apiGet("owner_preorders", params);
         state.preorder.loaded = true;
         renderPreorders();
       } catch (err) {
@@ -2845,103 +2830,92 @@
       } finally {
         state.preorder.loading = false;
         wrap.classList.remove("is-loading");
-        setBtnLoading($("poLoadMoreBtn"), false);
         setBtnLoading($("poSearchBtn"), false);
       }
     }
 
     function renderPreorders() {
       const isOrders = state.preorder.view === "orders";
-      const s = state.preorder.summary || {};
-      $("poCountLabel").textContent = `${fmtNum(state.preorder.rows.length)} dari ${fmtNum(state.preorder.total)} ${isOrders ? "pesanan" : "tagihan"}`;
-      $("poPagerCount").textContent = `${fmtNum(state.preorder.rows.length)} dari ${fmtNum(state.preorder.total)}`;
-      $("poLoadMoreBtn").style.display = state.preorder.hasMore ? "inline-flex" : "none";
-      $("poTableTitle").textContent = isOrders ? "Daftar Pre-Order (Sales Order)" : "Daftar Tagihan (Sales Invoice)";
-
-      if (isOrders) {
-        $("poSummaryGrid").innerHTML = `
-          <div class="card"><div class="kpi-label">Total Pre-Order</div><div class="kpi-val num">${fmtNum(s.total_orders)}</div><div class="kpi-sub">${fmtNum(s.upcoming_count)} akan datang</div></div>
-          <div class="card"><div class="kpi-label">Total Qty Menu</div><div class="kpi-val num">${fmtNum(s.total_qty)} pcs</div><div class="kpi-sub">Total porsi disiapkan</div></div>
-          <div class="card"><div class="kpi-label">Total Nominal Pre-Order</div><div class="kpi-val num">${fmtRp(s.total_amount)}</div><div class="kpi-sub">Akumulasi nominal pesanan</div></div>`;
-
-        const recap = state.preorder.menuRecap || [];
-        $("poMenuRecapCard").style.display = recap.length ? "block" : "none";
-        if (recap.length) {
-          $("poMenuRecapWrap").innerHTML = `
-            <table>
-              <thead><tr><th>Menu</th><th>Kategori</th><th class="num">Total Qty</th><th class="num">Jml Pesanan</th></tr></thead>
-              <tbody>
-                ${recap.map((r) => `
-                  <tr>
-                    <td><strong>${esc(r.item_name || r.item_code)}</strong></td>
-                    <td>${esc(r.item_group || "-")}</td>
-                    <td class="num"><strong>${fmtNum(r.total_qty)}</strong></td>
-                    <td class="num">${fmtNum(r.order_count)}</td>
-                  </tr>`).join("")}
-              </tbody>
-            </table>`;
-        }
-
-        if (!state.preorder.rows.length) {
-          $("poTableWrap").innerHTML = `<div class="empty">Belum ada Pre-Order pada rentang tanggal ini.</div>`;
-          return;
-        }
-        $("poTableWrap").innerHTML = `
-          <table>
-            <thead><tr><th>No. Pre-Order</th><th>Tgl Kirim</th><th>Pelanggan</th><th>Cabang</th><th>Pengiriman / Penerima</th><th>Status</th><th class="num">Qty</th><th class="num">Total</th><th class="chev-col"></th></tr></thead>
-            <tbody>
-              ${state.preorder.rows.map((o) => `
-                <tr class="clickable" data-name="${esc(o.name)}">
-                  <td><strong>${esc(o.name)}</strong></td>
-                  <td>${esc(formatDateId(o.delivery_date))}${fmtTimeHHMM(o.custom_delivery_time) ? `, ${esc(fmtTimeHHMM(o.custom_delivery_time))}` : ""} ${deliveryUrgencyTag(o.delivery_date)}</td>
-                  <td>${esc(o.customer_name || "-")}</td>
-                  <td>${esc(o.branch || "-")}</td>
-                  <td>${esc(o.custom_delivery_method || "-")}${o.custom_recipient_name ? `<div class="item-note">${esc(o.custom_recipient_name)}</div>` : ""}</td>
-                  <td>${statusTag(o.status, o.docstatus)}</td>
-                  <td class="num">${fmtNum(o.total_qty)}</td>
-                  <td class="num"><strong>${fmtRp(o.grand_total)}</strong></td>
-                  <td class="chev-col">${svgIcon("chevron-right", 14, "row-chevron")}</td>
-                </tr>`).join("")}
-            </tbody>
-          </table>`;
-        $("poTableWrap").querySelectorAll("tr.clickable").forEach((tr) => {
-          tr.addEventListener("click", () => openPreorderDetail(tr.dataset.name));
-        });
-      } else {
-        $("poMenuRecapCard").style.display = "none";
-        $("poSummaryGrid").innerHTML = `
-          <div class="card"><div class="kpi-label">Total Tagihan</div><div class="kpi-val num">${fmtNum(s.total_invoices)}</div><div class="kpi-sub">${fmtNum(s.unpaid_count)} belum lunas</div></div>
-          <div class="card"><div class="kpi-label">Total Nominal</div><div class="kpi-val num">${fmtRp(s.total_amount)}</div><div class="kpi-sub">Tagihan non-POS</div></div>
-          <div class="card"><div class="kpi-label">Sisa Belum Dibayar</div><div class="kpi-val num">${fmtRp(s.total_outstanding)}</div><div class="kpi-sub">Total outstanding</div></div>`;
-
-        if (!state.preorder.rows.length) {
-          $("poTableWrap").innerHTML = `<div class="empty">Belum ada tagihan pada rentang tanggal ini.</div>`;
-          return;
-        }
-        $("poTableWrap").innerHTML = `
-          <table>
-            <thead><tr><th>No. Tagihan</th><th>Tanggal</th><th>Jatuh Tempo</th><th>Pelanggan</th><th>Cabang</th><th>Channel</th><th>Status</th><th class="num">Total</th><th class="num">Sisa</th><th class="chev-col"></th></tr></thead>
-            <tbody>
-              ${state.preorder.rows.map((inv) => `
-                <tr class="clickable" data-name="${esc(inv.name)}">
-                  <td><strong>${esc(inv.name)}</strong></td>
-                  <td>${esc(formatDateId(inv.posting_date))}</td>
-                  <td>${esc(formatDateId(inv.due_date))}</td>
-                  <td>${esc(inv.customer_name || "-")}</td>
-                  <td>${esc(inv.branch || "-")}</td>
-                  <td>${channelText(inv.custom_order_source)}</td>
-                  <td>${statusTag(inv.status, inv.docstatus)}</td>
-                  <td class="num">${fmtRp(inv.grand_total)}</td>
-                  <td class="num"><strong>${fmtRp(inv.outstanding_amount)}</strong></td>
-                  <td class="chev-col">${svgIcon("chevron-right", 14, "row-chevron")}</td>
-                </tr>`).join("")}
-            </tbody>
-          </table>`;
-        $("poTableWrap").querySelectorAll("tr.clickable").forEach((tr) => {
-          tr.addEventListener("click", () => openInvoiceDetail("Sales Invoice", tr.dataset.name));
-        });
+      const d = state.preorder.data || {};
+      const s = d.summary || {};
+      const dates = d.dates || [];
+      const items = d.items || [];
+      const totals = d.day_totals || {};
+      const unit = isOrders ? "Pre-Order" : "Tagihan";
+      $("poCountLabel").textContent = `${fmtNum(items.length)} menu`;
+      $("poSummaryGrid").innerHTML = `
+        <div class="card"><div class="kpi-label">Total ${unit}</div><div class="kpi-val num">${fmtNum(s.total_docs)}</div><div class="kpi-sub">pada rentang tanggal</div></div>
+        <div class="card"><div class="kpi-label">Total Qty Menu</div><div class="kpi-val num">${fmtNum(s.total_qty)} pcs</div><div class="kpi-sub">Total porsi</div></div>
+        <div class="card"><div class="kpi-label">Hari Ada ${unit}</div><div class="kpi-val num">${fmtNum(s.busy_days)} / ${fmtNum(dates.length)}</div><div class="kpi-sub">hari bertanda kuning punya pesanan</div></div>`;
+      if (!items.length) {
+        $("poTableWrap").innerHTML = `<div class="empty">Belum ada ${unit} pada rentang tanggal ini.</div>`;
+        return;
       }
+      const today = todayISO();
+      const meta = dates.map((iso) => {
+        const p = parseIsoDate(iso);
+        return { iso, p, dow: DAY_ID[new Date(p.y, p.m - 1, p.d).getDay()], cls: `${totals[iso] ? "po-busy" : ""} ${iso === today ? "po-today" : ""}` };
+      });
+      $("poTableWrap").innerHTML = `
+        <table class="stock-sheet">
+          <thead>
+            <tr>
+              <th class="col-no">No</th>
+              <th class="col-name">Nama Menu</th>
+              ${meta.map((m) => `<th class="num po-day ${m.cls}"><div>${m.dow}</div><div class="item-note">${m.p.d} ${esc((MONTHS_ID[m.p.m - 1] || "").slice(0, 3))}</div></th>`).join("")}
+              <th class="num">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${items.map((it, i) => `
+              <tr data-code="${esc(it.item_code)}">
+                <td class="col-no num">${i + 1}</td>
+                <td class="col-name"><strong>${esc(it.item_name)}</strong><div class="item-note">${esc(it.item_group)}</div></td>
+                ${meta.map((m) => {
+                  const c = it.cells[m.iso];
+                  return c ? `<td class="num po-cell ${m.cls}" data-day="${m.iso}"><strong>${fmtNum(c.qty)}</strong></td>` : `<td class="num ${m.cls}"></td>`;
+                }).join("")}
+                <td class="num"><strong>${fmtNum(it.total)}</strong></td>
+              </tr>`).join("")}
+          </tbody>
+          <tfoot>
+            <tr class="total-row">
+              <td class="col-no"></td><td class="col-name">Total Qty</td>
+              ${meta.map((m) => `<td class="num ${m.cls}">${totals[m.iso] ? fmtNum(totals[m.iso].qty) : ""}</td>`).join("")}
+              <td class="num">${fmtNum(s.total_qty)}</td>
+            </tr>
+            <tr class="total-row">
+              <td class="col-no"></td><td class="col-name">Jml ${unit}</td>
+              ${meta.map((m) => `<td class="num ${m.cls}">${totals[m.iso] ? fmtNum(totals[m.iso].docs) : ""}</td>`).join("")}
+              <td class="num">${fmtNum(s.total_docs)}</td>
+            </tr>
+          </tfoot>
+        </table>`;
     }
+
+    function openPreorderCell(code, day) {
+      const it = ((state.preorder.data || {}).items || []).find((x) => x.item_code === code);
+      const c = it && it.cells[day];
+      if (!c) return;
+      const isOrders = state.preorder.view === "orders";
+      openModal(it.item_name, `${formatDateId(day)} · ${fmtNum(c.qty)} pcs`, `
+        <table>
+          <thead><tr><th>${isOrders ? "No. Pre-Order" : "No. Tagihan"}</th><th>Pelanggan</th><th>Status</th><th class="num">Qty</th></tr></thead>
+          <tbody>
+            ${c.docs.map((x) => `
+              <tr class="clickable" data-name="${esc(x.name)}">
+                <td><strong>${esc(x.name)}</strong></td>
+                <td>${esc(x.customer_name || "-")}</td>
+                <td>${statusTag(x.status, x.docstatus)}</td>
+                <td class="num">${fmtNum(x.qty)}</td>
+              </tr>`).join("")}
+          </tbody>
+        </table>`);
+      $("modalBody").querySelectorAll("tr.clickable").forEach((tr) => {
+        tr.addEventListener("click", () => isOrders ? openPreorderDetail(tr.dataset.name) : openInvoiceDetail("Sales Invoice", tr.dataset.name));
+      });
+    }
+
 
     async function openPreorderDetail(name) {
       if (state.isModalLoading) return;
@@ -3077,6 +3051,7 @@
               <th class="num">Stok Terbuang</th>
               <th class="num">Pre Order</th>
               ${showLusa ? `<th class="num">PO Lusa</th>` : ""}
+              <th class="col-note">Catatan</th>
             </tr>
           </thead>
           <tbody>
@@ -3086,7 +3061,7 @@
               <tr data-rm-code="${esc(m.item_code)}">
                 <td class="col-no num">${i + 1}</td>
                 <td class="col-name"><button type="button">${esc(m.item_name || m.item_code)}</button></td>
-                <td class="num">${fmtNum(m.opening_stock)} ${esc(m.uom || "")}${editable && !m.opening_from_real ? `<div class="item-note">sistem</div>` : ""}</td>
+                <td class="num">${fmtNum(m.opening_stock)} ${esc(m.uom || "")}</td>
                 <td class="num">${editable && m.kirim_code
                   ? `<input type="text" inputmode="decimal" class="frappe-input num rm-kirim" value="${Number(m.kirim) || ""}" placeholder="0" aria-label="Stok kirim ${esc(m.item_name)}" />`
                   : fmtNum(m.kirim)}</td>
@@ -3098,6 +3073,7 @@
                 <td class="num" style="${bad(m.wasted_qty)}">${fmtNum(m.wasted_qty)}</td>
                 <td class="num">${Number(m.po_qty) ? fmtNum(m.po_qty) : "-"}</td>
                 ${showLusa ? `<td class="num">${Number(m.po_lusa_qty) ? fmtNum(m.po_lusa_qty) : "-"}</td>` : ""}
+                <td class="col-note">${esc(m.notes || "") || "-"}</td>
               </tr>`;
             }).join("")}
           </tbody>
@@ -3115,6 +3091,7 @@
               <td class="num">${sum((m) => m.wasted_qty)}</td>
               <td class="num">${sum((m) => m.po_qty)}</td>
               ${showLusa ? `<td class="num">${sum((m) => m.po_lusa_qty)}</td>` : ""}
+              <td></td>
             </tr>
           </tfoot>
         </table>`;
@@ -3737,7 +3714,7 @@
     $("rmResetBtn").addEventListener("click", () => { $("rmSearch").value = ""; fBahan.reset(); });
     $("kResetBtn").addEventListener("click", () => { $("cashOnlyToggle").checked = true; fKas.reset(); });
     $("poResetBtn").addEventListener("click", () => {
-      poRangePicker.setRange(todayISO(), todayISO(30));
+      poRangePicker.setRange(todayISO(), todayISO(6));
       poBranchDD.setValue("all");
       poStatusDD.setValue("all");
       $("poSearch").value = "";
@@ -3773,6 +3750,13 @@
     $("invoiceSearch").addEventListener("input", () => $("invoiceSearchClear").classList.toggle("visible", $("invoiceSearch").value.trim().length > 0));
     $("invoiceSearchClear").addEventListener("click", () => { $("invoiceSearch").value = ""; $("invoiceSearchClear").classList.remove("visible"); loadTransaksi(true); });
     $("invoiceSearchBtn").addEventListener("click", () => loadTransaksi(true));
+    $("txTypeTabs").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-type]");
+      if (!btn || btn.dataset.type === state.transaksi.docType) return;
+      state.transaksi.docType = btn.dataset.type;
+      $("txTypeTabs").querySelectorAll("button").forEach((b) => b.classList.toggle("active", b === btn));
+      loadTransaksi(true);
+    });
     $("invoiceSearch").addEventListener("keydown", (e) => { if (e.key === "Enter") loadTransaksi(true); });
     $("invoiceLoadMoreBtn").addEventListener("click", () => { state.transaksi.page += 1; loadTransaksi(false); });
     $("invoicePageSizes").addEventListener("click", (e) => {
@@ -3794,15 +3778,11 @@
     $("poSearch").addEventListener("input", () => $("poSearchClear").classList.toggle("visible", $("poSearch").value.trim().length > 0));
     $("poSearchClear").addEventListener("click", () => { $("poSearch").value = ""; $("poSearchClear").classList.remove("visible"); loadPreorders(true); });
     $("poSearchBtn").addEventListener("click", () => loadPreorders(true));
-    $("poSearch").addEventListener("keydown", (e) => { if (e.key === "Enter") loadPreorders(true); });
-    $("poLoadMoreBtn").addEventListener("click", () => { state.preorder.page += 1; loadPreorders(false); });
-    $("poPageSizes").addEventListener("click", (e) => {
-      const btn = e.target.closest("button[data-size]");
-      if (!btn) return;
-      state.preorder.pageSize = Number(btn.dataset.size);
-      $("poPageSizes").querySelectorAll("button").forEach((b) => b.classList.toggle("active", b === btn));
-      loadPreorders(true);
+    $("poTableWrap").addEventListener("click", (e) => {
+      const td = e.target.closest("td.po-cell");
+      if (td) openPreorderCell(td.closest("tr").dataset.code, td.dataset.day);
     });
+    $("poSearch").addEventListener("keydown", (e) => { if (e.key === "Enter") loadPreorders(true); });
 
     $("rmSearch").addEventListener("input", renderBahanBaku);
     $("rmSearchClear").addEventListener("click", () => { $("rmSearch").value = ""; renderBahanBaku(); $("rmSearch").focus(); });
