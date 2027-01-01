@@ -1036,62 +1036,103 @@ def owner_invoice_detail(doctype=None, name=None):
 
 @frappe.whitelist()
 def owner_preorders():
-    """Lembar Excel: menu (baris) x tanggal (kolom). view=orders -> Sales Order per delivery_date; view=invoices -> Sales Invoice non-POS per posting_date."""
+    """Pre-Order (Sales Order per delivery_date): lembar menu x tanggal + status pembayaran (DP).
+    view=tagihan: hanya pesanan yang masih punya sisa bayar (belum bayar / baru DP)."""
     require_owner_access()
     fd = frappe.form_dict
-    view = "invoices" if (fd.get("view") or "").strip().lower() == "invoices" else "orders"
-    status_filter = (fd.get("status_filter") or "").strip()
+    view = "tagihan" if (fd.get("view") or "").strip().lower() == "tagihan" else "orders"
+    pay_filter = (fd.get("status_filter") or "").strip()  # unpaid | dp | paid
     search = (fd.get("search") or "").strip()
     start = _parse_date(fd.get("from_date"), datetime.date.today())
     end = _parse_date(fd.get("to_date"), start + datetime.timedelta(days=6))
     if end < start:
         start, end = end, start
-    if (end - start).days > 61:
-        frappe.throw("Rentang tanggal maksimal 62 hari.")
+    if (end - start).days > 92:
+        frappe.throw("Rentang tanggal maksimal 93 hari.")
 
     _, warehouse = _resolve_branch(fd.get("branch_filter") or "all")
-    if view == "invoices":
-        doc, child, date_col, wh_col = "Sales Invoice", "Sales Invoice Item", "posting_date", "set_warehouse"
-        clauses = ["IFNULL(d.is_pos, 0) = 0", "IFNULL(d.is_consolidated, 0) = 0", "d.docstatus IN (0, 1)"]
-    else:
-        doc, child, date_col, wh_col = "Sales Order", "Sales Order Item", "delivery_date", "set_warehouse"
-        clauses = ["d.docstatus IN (0, 1)"]
-    clauses.append(f"d.{date_col} BETWEEN %s AND %s")
+    clauses = ["so.docstatus = 1" if view == "tagihan" else "so.docstatus IN (0, 1)", "so.delivery_date BETWEEN %s AND %s"]
     params = [str(start), str(end)]
     if warehouse:
-        clauses.append(f"d.{wh_col} = %s")
+        clauses.append("so.set_warehouse = %s")
         params.append(warehouse)
-    if status_filter and status_filter != "all":
-        clauses.append("d.status = %s")
-        params.append(status_filter)
     if search:
         like = f"%{search}%"
-        clauses.append("(d.name LIKE %s OR d.customer_name LIKE %s OR d.customer LIKE %s OR c.item_name LIKE %s)")
+        clauses.append(
+            "(so.name LIKE %s OR so.customer_name LIKE %s OR so.customer LIKE %s OR EXISTS("
+            "SELECT 1 FROM `tabSales Order Item` x WHERE x.parent = so.name AND x.item_name LIKE %s))"
+        )
         params.extend([like] * 4)
+    where_sql = " AND ".join(clauses)
 
-    rows = frappe.db.sql(f"""
-        SELECT
-            c.item_code,
-            IFNULL(NULLIF(i.item_name, ''), IFNULL(NULLIF(c.item_name, ''), c.item_code)) AS item_name,
-            IFNULL(NULLIF(i.item_group, ''), 'Uncategorized') AS item_group,
-            d.{date_col} AS day,
-            d.name,
-            d.docstatus,
-            IFNULL(NULLIF(d.customer_name, ''), IFNULL(d.customer, '')) AS customer_name,
-            COALESCE(NULLIF(d.status, ''), CASE WHEN d.docstatus = 0 THEN 'Draft' ELSE 'Submitted' END) AS status,
-            c.qty
-        FROM `tab{child}` c
-        INNER JOIN `tab{doc}` d ON d.name = c.parent
-        LEFT JOIN `tabItem` i ON i.name = c.item_code
-        WHERE {" AND ".join(clauses)}
-        ORDER BY d.{date_col} ASC, d.creation ASC
+    # Sisa bayar: pesanan yang sudah ditagihkan -> outstanding invoice; belum -> total - DP (+ outstanding invoice parsial).
+    orders = frappe.db.sql(f"""
+        SELECT so.name, so.delivery_date, IFNULL(so.custom_delivery_time, '') AS delivery_time,
+            IFNULL(NULLIF(so.customer_name, ''), IFNULL(so.customer, '')) AS customer_name,
+            so.grand_total, IFNULL(so.advance_paid, 0) AS advance_paid, IFNULL(so.per_billed, 0) AS per_billed,
+            so.docstatus, COALESCE(NULLIF(so.status, ''), 'Draft') AS status, IFNULL(inv.outstanding, 0) AS inv_outstanding
+        FROM `tabSales Order` so
+        LEFT JOIN (
+            SELECT x.sales_order, SUM(si.outstanding_amount) AS outstanding
+            FROM (SELECT DISTINCT sales_order, parent FROM `tabSales Invoice Item` WHERE IFNULL(sales_order, '') != '') x
+            INNER JOIN `tabSales Invoice` si ON si.name = x.parent AND si.docstatus = 1
+            GROUP BY x.sales_order
+        ) inv ON inv.sales_order = so.name
+        WHERE {where_sql}
+        ORDER BY so.delivery_date ASC, so.custom_delivery_time ASC, so.creation ASC
     """, params, as_dict=True)
+
+    payments = []
+    for r in orders:
+        total = flt(r["grand_total"])
+        unbilled = 0.0 if flt(r["per_billed"]) >= 99.99 else max(0.0, total - flt(r["advance_paid"]))
+        due = flt(unbilled + flt(r["inv_outstanding"]), 2)
+        if due < 1:
+            due = 0.0
+        paid = max(0.0, total - due)
+        state = "paid" if due == 0 else ("unpaid" if paid < 1 else "dp")
+        if pay_filter in ("unpaid", "dp", "paid") and state != pay_filter:
+            continue
+        if view == "tagihan" and state == "paid":
+            continue
+        payments.append({
+            "name": r["name"], "delivery_date": str(r["delivery_date"] or ""),
+            "delivery_time": str(r["delivery_time"] or ""), "customer_name": r["customer_name"] or "",
+            "grand_total": total, "paid": paid, "outstanding": due, "state": state,
+            "status": r["status"], "docstatus": int(r["docstatus"] or 0),
+        })
+
+    summary = {
+        "total_docs": len(payments),
+        "total_amount": sum(p["grand_total"] for p in payments),
+        "total_paid": sum(p["paid"] for p in payments),
+        "total_outstanding": sum(p["outstanding"] for p in payments),
+        "unpaid_count": sum(1 for p in payments if p["state"] == "unpaid"),
+        "dp_count": sum(1 for p in payments if p["state"] == "dp"),
+    }
+    result = {"view": view, "payments": payments, "summary": summary}
+    if view == "tagihan":
+        return result
 
     dates = [str(start + datetime.timedelta(days=n)) for n in range((end - start).days + 1)]
     items, day_qty, day_docs = {}, {}, {}
+    names = [p["name"] for p in payments]
+    rows = frappe.db.sql("""
+        SELECT c.item_code,
+            IFNULL(NULLIF(i.item_name, ''), IFNULL(NULLIF(c.item_name, ''), c.item_code)) AS item_name,
+            IFNULL(NULLIF(i.item_group, ''), 'Uncategorized') AS item_group,
+            d.delivery_date AS day, d.name, d.docstatus,
+            IFNULL(NULLIF(d.customer_name, ''), IFNULL(d.customer, '')) AS customer_name,
+            COALESCE(NULLIF(d.status, ''), 'Draft') AS status, c.qty
+        FROM `tabSales Order Item` c
+        INNER JOIN `tabSales Order` d ON d.name = c.parent
+        LEFT JOIN `tabItem` i ON i.name = c.item_code
+        WHERE d.name IN %s
+        ORDER BY d.delivery_date ASC, d.creation ASC
+    """, [names], as_dict=True) if names else []
+    state_of = {p["name"]: p["state"] for p in payments}
     for r in rows:
-        day = str(r["day"])
-        qty = flt(r["qty"])
+        day, qty = str(r["day"]), flt(r["qty"])
         it = items.setdefault(r["item_code"], {
             "item_code": r["item_code"], "item_name": r["item_name"], "item_group": r["item_group"],
             "total": 0.0, "cells": {},
@@ -1100,23 +1141,20 @@ def owner_preorders():
         cell["qty"] += qty
         cell["docs"].append({
             "name": r["name"], "customer_name": r["customer_name"], "status": r["status"],
-            "docstatus": int(r["docstatus"] or 0), "qty": qty,
+            "docstatus": int(r["docstatus"] or 0), "qty": qty, "state": state_of.get(r["name"], ""),
         })
         it["total"] += qty
         day_qty[day] = day_qty.get(day, 0.0) + qty
         day_docs.setdefault(day, set()).add(r["name"])
 
-    return {
-        "view": view,
+    summary["total_qty"] = sum(day_qty.values())
+    summary["busy_days"] = len(day_qty)
+    result.update({
         "dates": dates,
         "items": sorted(items.values(), key=lambda x: (x["item_group"].lower(), x["item_name"].lower())),
         "day_totals": {d: {"qty": day_qty[d], "docs": len(day_docs[d])} for d in day_qty},
-        "summary": {
-            "total_docs": len({n for s in day_docs.values() for n in s}),
-            "total_qty": sum(day_qty.values()),
-            "busy_days": len(day_qty),
-        },
-    }
+    })
+    return result
 
 
 @frappe.whitelist()

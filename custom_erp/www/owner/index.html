@@ -1295,14 +1295,9 @@
 
         <!-- PAGE 4: PRE-ORDER & TAGIHAN -->
         <section id="page-preorder" class="page-view">
-          <div class="page-title-row">
-            <h1>Pre-Order &amp; Tagihan</h1>
-            <div class="sub" id="poRangeLabel">Pesanan mendatang &amp; tagihan non-POS</div>
-          </div>
-
           <div class="sub-tabs" id="poSubTabs">
-            <button type="button" class="sub-tab-btn active" data-view="orders">Pre-Order Mendatang</button>
-            <button type="button" class="sub-tab-btn" data-view="invoices">Tagihan</button>
+            <button type="button" class="sub-tab-btn active" data-view="orders">Pre-Order</button>
+            <button type="button" class="sub-tab-btn" data-view="tagihan">Tagihan</button>
           </div>
 
           <div class="local-toolbar">
@@ -1312,26 +1307,36 @@
               <div class="dd-slot" id="poStatusSlot"></div>
               <button type="button" class="icon-btn" id="poResetBtn" title="Reset Filter" aria-label="Reset Filter"></button>
             </div>
+            <div class="lt-right">
+              <span class="kpi-sub" id="poRangeLabel"></span>
+            </div>
           </div>
 
-          <div class="grid-3" id="poSummaryGrid"></div>
-
-          <div class="card table-card">
+          <div class="card table-card" id="poSheetCard">
             <div class="table-toolbar">
               <div class="tt-left">
                 <div class="search-box">
                   <span class="sb-icon" id="poSearchIcon"></span>
-                  <input type="search" id="poSearch" placeholder="Cari no. dokumen atau pelanggan..." />
+                  <input type="search" id="poSearch" placeholder="Cari menu, pelanggan, atau no. pre-order..." />
                   <button type="button" class="search-clear" id="poSearchClear" aria-label="Hapus pencarian"></button>
                 </div>
-                <button type="button" id="poSearchBtn">Cari</button>
               </div>
               <div class="tt-right">
-                <span class="kpi-sub" id="poCountLabel">0 dari 0</span>
+                <span class="kpi-sub" id="poCountLabel">0 menu</span>
               </div>
             </div>
             <div class="table-card-body">
               <div class="table-wrap" id="poTableWrap"><div class="empty">Memuat data...</div></div>
+            </div>
+          </div>
+
+          <div class="card table-card">
+            <div class="table-toolbar">
+              <div class="tt-left"><strong id="poPayTitle">Status Pembayaran Pre-Order</strong></div>
+              <div class="tt-right"><span class="kpi-sub" id="poPayCount"></span></div>
+            </div>
+            <div class="table-card-body">
+              <div class="table-wrap" id="poPayWrap"></div>
             </div>
           </div>
         </section>
@@ -2070,25 +2075,17 @@
     const fKas = buildPeriodFilter("kPeriodSlot", "kRangeSlot", "kBranchSlot", null, () => loadKas());
 
     // Pre-Order local filters
-    const PO_STATUS_ORDERS = [
-      { value: "all", label: "Semua Status" },
-      { value: "To Deliver and Bill", label: "To Deliver and Bill" },
-      { value: "To Deliver", label: "To Deliver" },
-      { value: "To Bill", label: "To Bill" },
-      { value: "Completed", label: "Completed" },
-      { value: "Draft", label: "Draft" }
+    const PO_PAY_STATUS = [
+      { value: "all", label: "Semua Status Bayar" },
+      { value: "unpaid", label: "Belum Bayar" },
+      { value: "dp", label: "Sudah DP" },
+      { value: "paid", label: "Lunas" }
     ];
-    const PO_STATUS_INVOICES = [
-      { value: "all", label: "Semua Status" },
-      { value: "Unpaid", label: "Unpaid" },
-      { value: "Overdue", label: "Overdue" },
-      { value: "Partly Paid", label: "Partly Paid" },
-      { value: "Paid", label: "Paid" },
-      { value: "Draft", label: "Draft" }
-    ];
+    const PO_TAGIHAN_STATUS = PO_PAY_STATUS.filter((o) => o.value !== "paid");
+    const poDefaultRange = () => state.preorder.view === "tagihan" ? [todayISO(-60), todayISO(30)] : [todayISO(), todayISO(6)];
     const poRangePicker = createDateRangePicker($("poRangeSlot"), todayISO(), todayISO(6), () => loadPreorders());
     const poBranchDD = createDropdown($("poBranchSlot"), BRANCHES, "all", () => loadPreorders(true));
-    const poStatusDD = createDropdown($("poStatusSlot"), PO_STATUS_ORDERS, "all", () => loadPreorders(true));
+    const poStatusDD = createDropdown($("poStatusSlot"), PO_PAY_STATUS, "all", () => loadPreorders(true));
 
     const prodSortDD = createDropdown($("productSortSelect"), [
       { value: "revenue", label: "Omzet" },
@@ -2805,13 +2802,17 @@
 
     /* ============ PAGE 4: PRE-ORDER & TAGIHAN ============ */
     const DAY_ID = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+    const PAY_TAG = {
+      paid: `<span class="status-tag status-paid">Lunas</span>`,
+      dp: `<span class="status-tag status-draft">DP</span>`,
+      unpaid: `<span class="status-tag status-unpaid">Belum Bayar</span>`
+    };
     async function loadPreorders() {
       if (state.preorder.loading) return;
       state.preorder.loading = true;
       const wrap = $("poTableWrap");
       if (!state.preorder.loaded) wrap.innerHTML = `<div class="modal-loading">${svgIcon("loader", 16, "spin")} Memuat data...</div>`;
       wrap.classList.add("is-loading");
-      setBtnLoading($("poSearchBtn"), true, "Memuat...");
       try {
         const params = new URLSearchParams({
           view: state.preorder.view,
@@ -2830,25 +2831,18 @@
       } finally {
         state.preorder.loading = false;
         wrap.classList.remove("is-loading");
-        setBtnLoading($("poSearchBtn"), false);
       }
     }
 
-    function renderPreorders() {
-      const isOrders = state.preorder.view === "orders";
-      const d = state.preorder.data || {};
-      const s = d.summary || {};
+    function renderPreorderSheet(d) {
       const dates = d.dates || [];
       const items = d.items || [];
       const totals = d.day_totals || {};
-      const unit = isOrders ? "Pre-Order" : "Tagihan";
+      const s = d.summary || {};
+      $("poSheetCard").style.display = "";
       $("poCountLabel").textContent = `${fmtNum(items.length)} menu`;
-      $("poSummaryGrid").innerHTML = `
-        <div class="card"><div class="kpi-label">Total ${unit}</div><div class="kpi-val num">${fmtNum(s.total_docs)}</div><div class="kpi-sub">pada rentang tanggal</div></div>
-        <div class="card"><div class="kpi-label">Total Qty Menu</div><div class="kpi-val num">${fmtNum(s.total_qty)} pcs</div><div class="kpi-sub">Total porsi</div></div>
-        <div class="card"><div class="kpi-label">Hari Ada ${unit}</div><div class="kpi-val num">${fmtNum(s.busy_days)} / ${fmtNum(dates.length)}</div><div class="kpi-sub">hari bertanda kuning punya pesanan</div></div>`;
       if (!items.length) {
-        $("poTableWrap").innerHTML = `<div class="empty">Belum ada ${unit} pada rentang tanggal ini.</div>`;
+        $("poTableWrap").innerHTML = `<div class="empty">Belum ada Pre-Order pada rentang tanggal ini.</div>`;
         return;
       }
       const today = todayISO();
@@ -2862,7 +2856,7 @@
             <tr>
               <th class="col-no">No</th>
               <th class="col-name">Nama Menu</th>
-              ${meta.map((m) => `<th class="num po-day ${m.cls}"><div>${m.dow}</div><div class="item-note">${m.p.d} ${esc((MONTHS_ID[m.p.m - 1] || "").slice(0, 3))}</div></th>`).join("")}
+              ${meta.map((m) => `<th class="num po-day ${m.cls}">${m.dow}, ${m.p.d} ${esc(MONTHS_ID[m.p.m - 1] || "")}</th>`).join("")}
               <th class="num">Total</th>
             </tr>
           </thead>
@@ -2870,52 +2864,111 @@
             ${items.map((it, i) => `
               <tr data-code="${esc(it.item_code)}">
                 <td class="col-no num">${i + 1}</td>
-                <td class="col-name"><strong>${esc(it.item_name)}</strong><div class="item-note">${esc(it.item_group)}</div></td>
+                <td class="col-name"><button type="button">${esc(it.item_name)}</button></td>
                 ${meta.map((m) => {
                   const c = it.cells[m.iso];
-                  return c ? `<td class="num po-cell ${m.cls}" data-day="${m.iso}"><strong>${fmtNum(c.qty)}</strong></td>` : `<td class="num ${m.cls}"></td>`;
+                  return c ? `<td class="num po-cell ${m.cls}" data-day="${m.iso}">${fmtNum(c.qty)}</td>` : `<td class="num ${m.cls}">-</td>`;
                 }).join("")}
-                <td class="num"><strong>${fmtNum(it.total)}</strong></td>
+                <td class="num">${fmtNum(it.total)}</td>
               </tr>`).join("")}
           </tbody>
           <tfoot>
             <tr class="total-row">
               <td class="col-no"></td><td class="col-name">Total Qty</td>
-              ${meta.map((m) => `<td class="num ${m.cls}">${totals[m.iso] ? fmtNum(totals[m.iso].qty) : ""}</td>`).join("")}
+              ${meta.map((m) => `<td class="num">${totals[m.iso] ? fmtNum(totals[m.iso].qty) : "-"}</td>`).join("")}
               <td class="num">${fmtNum(s.total_qty)}</td>
             </tr>
             <tr class="total-row">
-              <td class="col-no"></td><td class="col-name">Jml ${unit}</td>
-              ${meta.map((m) => `<td class="num ${m.cls}">${totals[m.iso] ? fmtNum(totals[m.iso].docs) : ""}</td>`).join("")}
+              <td class="col-no"></td><td class="col-name">Jml Pesanan</td>
+              ${meta.map((m) => `<td class="num">${totals[m.iso] ? fmtNum(totals[m.iso].docs) : "-"}</td>`).join("")}
               <td class="num">${fmtNum(s.total_docs)}</td>
             </tr>
           </tfoot>
         </table>`;
     }
 
+    function renderPreorderPayments(d) {
+      const pays = d.payments || [];
+      const s = d.summary || {};
+      const isTagihan = state.preorder.view === "tagihan";
+      $("poPayTitle").textContent = isTagihan ? "Tagihan (belum lunas)" : "Status Pembayaran Pre-Order";
+      $("poPayCount").textContent = `${fmtNum(pays.length)} pesanan · ${fmtNum(s.unpaid_count)} belum bayar · ${fmtNum(s.dp_count)} baru DP · sisa ${fmtRp(s.total_outstanding)}`;
+      if (isTagihan) $("poCountLabel").textContent = `${fmtNum(pays.length)} tagihan`;
+      if (!pays.length) {
+        $("poPayWrap").innerHTML = `<div class="empty">${isTagihan ? "Tidak ada tagihan. Semua pesanan pada rentang ini sudah lunas." : "Belum ada Pre-Order pada rentang tanggal ini."}</div>`;
+        return;
+      }
+      $("poPayWrap").innerHTML = `
+        <table class="stock-sheet">
+          <thead>
+            <tr>
+              <th class="col-no">No</th>
+              <th class="col-name">Pelanggan</th>
+              <th>Tgl Kirim</th>
+              <th>No. Pre-Order</th>
+              <th class="num">Total</th>
+              <th class="num">Sudah Bayar (DP)</th>
+              <th class="num">Sisa Bayar</th>
+              <th>Status Bayar</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${pays.map((p, i) => `
+              <tr class="clickable" data-name="${esc(p.name)}">
+                <td class="col-no num">${i + 1}</td>
+                <td class="col-name"><button type="button">${esc(p.customer_name || "-")}</button></td>
+                <td>${esc(formatDateId(p.delivery_date))}${fmtTimeHHMM(p.delivery_time) ? `, ${esc(fmtTimeHHMM(p.delivery_time))}` : ""}</td>
+                <td>${esc(p.name)}</td>
+                <td class="num">${fmtRp(p.grand_total)}</td>
+                <td class="num">${p.paid > 0 ? fmtRp(p.paid) : "-"}</td>
+                <td class="num" style="${p.outstanding > 0 ? "color:var(--down);font-weight:600;" : ""}">${p.outstanding > 0 ? fmtRp(p.outstanding) : "-"}</td>
+                <td>${PAY_TAG[p.state]}</td>
+              </tr>`).join("")}
+          </tbody>
+          <tfoot>
+            <tr class="total-row">
+              <td class="col-no"></td><td class="col-name">Total</td><td></td><td></td>
+              <td class="num">${fmtRp(s.total_amount)}</td>
+              <td class="num">${fmtRp(s.total_paid)}</td>
+              <td class="num">${fmtRp(s.total_outstanding)}</td>
+              <td></td>
+            </tr>
+          </tfoot>
+        </table>`;
+    }
+
+    function renderPreorders() {
+      const d = state.preorder.data || {};
+      const isTagihan = state.preorder.view === "tagihan";
+      if (isTagihan) {
+        $("poSheetCard").style.display = "none";
+      } else {
+        renderPreorderSheet(d);
+      }
+      renderPreorderPayments(d);
+    }
+
     function openPreorderCell(code, day) {
       const it = ((state.preorder.data || {}).items || []).find((x) => x.item_code === code);
       const c = it && it.cells[day];
       if (!c) return;
-      const isOrders = state.preorder.view === "orders";
       openModal(it.item_name, `${formatDateId(day)} · ${fmtNum(c.qty)} pcs`, `
         <table>
-          <thead><tr><th>${isOrders ? "No. Pre-Order" : "No. Tagihan"}</th><th>Pelanggan</th><th>Status</th><th class="num">Qty</th></tr></thead>
+          <thead><tr><th>No. Pre-Order</th><th>Pelanggan</th><th>Status Bayar</th><th class="num">Qty</th></tr></thead>
           <tbody>
             ${c.docs.map((x) => `
               <tr class="clickable" data-name="${esc(x.name)}">
                 <td><strong>${esc(x.name)}</strong></td>
                 <td>${esc(x.customer_name || "-")}</td>
-                <td>${statusTag(x.status, x.docstatus)}</td>
+                <td>${PAY_TAG[x.state] || ""}</td>
                 <td class="num">${fmtNum(x.qty)}</td>
               </tr>`).join("")}
           </tbody>
         </table>`);
       $("modalBody").querySelectorAll("tr.clickable").forEach((tr) => {
-        tr.addEventListener("click", () => isOrders ? openPreorderDetail(tr.dataset.name) : openInvoiceDetail("Sales Invoice", tr.dataset.name));
+        tr.addEventListener("click", () => openPreorderDetail(tr.dataset.name));
       });
     }
-
 
     async function openPreorderDetail(name) {
       if (state.isModalLoading) return;
@@ -2933,6 +2986,7 @@
         const discountAmt = Number(d.discount_amount || 0);
         const grandTotal = Number(d.grand_total || 0);
         const netTotal = d.net_total != null ? Number(d.net_total) : (grandTotal + discountAmt);
+        const pay = ((state.preorder.data || {}).payments || []).find((p) => p.name === poNo);
 
         $("modalBody").innerHTML = `
           <div class="meta-grid">
@@ -2970,6 +3024,9 @@
               <div class="pay-line"><span>Subtotal</span><span class="num">${fmtRp(netTotal)}</span></div>
               <div class="pay-line"><span>Diskon</span><span class="num">${discountAmt > 0 ? "-" : ""}${fmtRp(discountAmt)}</span></div>
               <div class="pay-line grand"><span>Total</span><span class="num">${fmtRp(grandTotal)}</span></div>
+              ${pay ? `
+              <div class="pay-line"><span>Sudah Bayar (DP)</span><span class="num">${fmtRp(pay.paid)}</span></div>
+              <div class="pay-line"><span>Sisa Bayar</span><span class="num" style="font-weight:600;">${fmtRp(pay.outstanding)}</span></div>` : ""}
             </div>
           </div>`;
       } catch (err) {
@@ -3714,7 +3771,7 @@
     $("rmResetBtn").addEventListener("click", () => { $("rmSearch").value = ""; fBahan.reset(); });
     $("kResetBtn").addEventListener("click", () => { $("cashOnlyToggle").checked = true; fKas.reset(); });
     $("poResetBtn").addEventListener("click", () => {
-      poRangePicker.setRange(todayISO(), todayISO(6));
+      poRangePicker.setRange(...poDefaultRange());
       poBranchDD.setValue("all");
       poStatusDD.setValue("all");
       $("poSearch").value = "";
@@ -3772,12 +3829,18 @@
       if (!btn || btn.dataset.view === state.preorder.view) return;
       state.preorder.view = btn.dataset.view;
       $("poSubTabs").querySelectorAll("button").forEach((b) => b.classList.toggle("active", b === btn));
-      poStatusDD.setOptions(state.preorder.view === "orders" ? PO_STATUS_ORDERS : PO_STATUS_INVOICES, "all");
+      poStatusDD.setOptions(state.preorder.view === "orders" ? PO_PAY_STATUS : PO_TAGIHAN_STATUS, "all");
+      poRangePicker.setRange(...poDefaultRange());
       loadPreorders(true);
     });
     $("poSearch").addEventListener("input", () => $("poSearchClear").classList.toggle("visible", $("poSearch").value.trim().length > 0));
     $("poSearchClear").addEventListener("click", () => { $("poSearch").value = ""; $("poSearchClear").classList.remove("visible"); loadPreorders(true); });
-    $("poSearchBtn").addEventListener("click", () => loadPreorders(true));
+    let poSearchTimer;
+    $("poSearch").addEventListener("input", () => { clearTimeout(poSearchTimer); poSearchTimer = setTimeout(() => loadPreorders(), 350); });
+    $("poPayWrap").addEventListener("click", (e) => {
+      const tr = e.target.closest("tr.clickable");
+      if (tr) openPreorderDetail(tr.dataset.name);
+    });
     $("poTableWrap").addEventListener("click", (e) => {
       const td = e.target.closest("td.po-cell");
       if (td) openPreorderCell(td.closest("tr").dataset.code, td.dataset.day);
