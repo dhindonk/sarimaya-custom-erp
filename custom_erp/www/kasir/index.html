@@ -66,6 +66,7 @@
     .nav-app-launch img { width: 24px; height: 24px; object-fit: contain; display: block; }
     .sb-nav { flex: 1 1 auto; overflow-y: auto; padding: 12px 10px; display: flex; flex-direction: column; gap: 2px; }
     .sb-group { font-size: 11px; font-weight: 600; color: var(--text-light); padding: 12px 10px 4px; letter-spacing: 0.02em; }
+    .sb-item[hidden] { display: none; }
     .sb-item {
       width: 100%; height: 32px; border: 1px solid transparent; background: transparent;
       color: var(--text-muted); border-radius: var(--radius); padding: 0 10px;
@@ -377,21 +378,35 @@
     .copy-btn.copied { color: var(--up); }
 
     /* Modal & Toast */
+    /* Dialog: satu cangkang untuk semua popup (detail, form, konfirmasi) */
     .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(23, 23, 23, 0.45); display: none;
-      align-items: center; justify-content: center; z-index: 100; padding: 16px;
+      position: fixed; inset: 0; z-index: 100; padding: 16px;
+      display: none; align-items: center; justify-content: center;
+      background: rgba(23, 23, 23, 0.4);
     }
-    .modal-backdrop.open { display: flex; }
+    .modal-backdrop.open { display: flex; animation: dlg-fade 120ms ease-out; }
     .modal {
-      background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: 12px;
-      width: calc(100vw - 32px); max-width: 720px; max-height: 90vh; display: flex; flex-direction: column;
-      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.14); overflow: hidden;
+      background: var(--card-bg); border: 1px solid var(--border-strong); border-radius: 10px;
+      width: 100%; max-width: 720px; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden;
+      animation: dlg-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
     }
-    .modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border-color); }
+    .modal.modal-sm { max-width: 440px; }
+    .modal-head { flex-shrink: 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border-color); }
     .modal-head h3 { margin: 0; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .modal-head .sub { font-size: 12px; color: var(--text-light); margin-top: 2px; }
-    .modal-close { border: none; background: var(--control-bg); width: 28px; height: 28px; border-radius: 6px; padding: 0; }
+    .modal-close {
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+      width: 28px; height: 28px; padding: 0; border: none; border-radius: 6px;
+      background: transparent; color: var(--text-light);
+    }
+    .modal-close:hover { background: var(--control-bg); color: var(--text-color); }
     .modal-body { flex: 1 1 auto; padding: 16px 18px; overflow-y: auto; }
+    .modal-text { font-size: 13px; color: var(--text-muted); line-height: 1.5; }
+    @keyframes dlg-fade { from { opacity: 0; } }
+    @keyframes dlg-in { from { opacity: 0; transform: translateY(8px); } }
+    @media (prefers-reduced-motion: reduce) {
+      .modal-backdrop.open, .modal { animation: none; }
+    }
     .meta-grid {
       display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px;
       background: var(--bg-color); border: 1px solid var(--border-color); padding: 12px; border-radius: var(--radius); margin-bottom: 12px;
@@ -401,12 +416,12 @@
     .neutral-note { background: #F7F7F7; border: 1px solid var(--border-strong); border-radius: var(--radius); padding: 10px 12px; font-size: 12.5px; margin-bottom: 12px; white-space: pre-wrap; }
     .modal-footer {
       display: flex; justify-content: flex-end; align-items: center; gap: 8px;
-      padding: 12px 18px; border-top: 1px solid var(--border-color); background: #FBFBFB;
+      padding: 12px 18px; border-top: 1px solid var(--border-color); background: var(--bg-color);
     }
     .modal-footer-right { display: flex; gap: 8px; align-items: center; }
 
     .toast-wrap { position: fixed; right: 18px; bottom: 18px; z-index: 200; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
-    .toast { background: var(--text-color); color: #FFFFFF; padding: 9px 14px; border-radius: var(--radius); font-size: 12.5px; font-weight: 500; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16); }
+    .toast { background: var(--text-color); color: #FFFFFF; padding: 9px 14px; border-radius: var(--radius); font-size: 12.5px; font-weight: 500; }
 
     @media (max-width: 900px) {
       .sidebar { transform: translateX(-100%); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.14); }
@@ -422,7 +437,7 @@
       .dd-slot, .dp-wrap { min-width: 140px; flex: 1 1 140px; }
       .search-box { width: 100%; }
       .modal-backdrop { padding: 0; align-items: flex-end; }
-      .modal { width: 100%; max-height: 92vh; border-radius: 14px 14px 0 0; }
+      .modal { max-height: 92vh; border-radius: 12px 12px 0 0; }
     }
   </style>
 </head>
@@ -445,7 +460,8 @@
           <span class="sb-ico" data-ico="utensils"></span>
           <span>Menu POS</span>
         </button>
-        <button type="button" class="sb-item" data-page="kas" data-title="Kas &amp; Mutasi">
+        <!-- Kas & Mutasi disembunyikan sementara; hapus atribut hidden untuk menampilkan lagi -->
+        <button type="button" class="sb-item" data-page="kas" data-title="Kas &amp; Mutasi" hidden>
           <span class="sb-ico" data-ico="wallet"></span>
           <span>Kas &amp; Mutasi</span>
         </button>
@@ -534,8 +550,8 @@
   </div>
 
   <!-- Detail / Validation Modal -->
-  <div class="modal-backdrop" id="detailModal">
-    <div class="modal">
+  <div class="modal-backdrop" id="detailModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal" id="modalDialog">
       <div class="modal-head">
         <div>
           <h3 id="modalTitle">Detail Pengiriman</h3>
@@ -548,13 +564,13 @@
     </div>
   </div>
 
-  <div class="modal-backdrop" id="confirmModal" style="z-index:140;" role="dialog" aria-modal="true">
-    <div class="modal" style="max-width:400px;">
+  <div class="modal-backdrop" id="confirmModal" style="z-index:140;" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal modal-sm">
       <div class="modal-head">
         <h3 id="confirmTitle">Konfirmasi</h3>
         <button type="button" class="modal-close" id="confirmCloseBtn" aria-label="Tutup"></button>
       </div>
-      <div class="modal-body" id="confirmMessage" style="font-size:13px;color:var(--text-muted);line-height:1.5;"></div>
+      <div class="modal-body modal-text" id="confirmMessage"></div>
       <div class="modal-footer">
         <button type="button" id="confirmCancelBtn">Batal</button>
         <button type="button" class="primary" id="confirmOkBtn">Ya</button>
@@ -655,7 +671,7 @@
       el.className = "toast";
       el.textContent = msg;
       $("toastWrap").appendChild(el);
-      setTimeout(() => el.remove(), 2600);
+      setTimeout(() => el.remove(), Math.max(2600, String(msg).length * 60));
     }
 
     async function copyText(text) {
@@ -1240,10 +1256,13 @@
       loadStok();
     });
 
+    let _modalReturnFocus = null;
     function closeModal() {
       $("modalFooter").style.display = "none";
       $("detailModal").classList.remove("open");
       document.body.classList.remove("modal-open");
+      if (_modalReturnFocus && _modalReturnFocus.isConnected) _modalReturnFocus.focus({ preventScroll: true });
+      _modalReturnFocus = null;
     }
     $("closeModalBtn").addEventListener("click", closeModal);
     $("detailModal").addEventListener("click", (e) => { if (e.target === $("detailModal")) closeModal(); });
@@ -1384,6 +1403,8 @@
     });
 
     function openKasModal(title, sub, bodyHtml, footerHtml) {
+      $("modalDialog").classList.add("modal-sm");
+      _modalReturnFocus = document.activeElement;
       $("modalTitle").textContent = title;
       $("modalSub").textContent = sub;
       $("modalBody").innerHTML = bodyHtml;
@@ -1391,6 +1412,8 @@
       $("modalFooter").style.display = footerHtml ? "flex" : "none";
       $("detailModal").classList.add("open");
       document.body.classList.add("modal-open");
+      const first = $("modalBody").querySelector("input:not([type=hidden]):not([type=file]):not([disabled]), textarea");
+      (first || $("closeModalBtn")).focus({ preventScroll: true });
     }
 
     function openKasRowDetail(idx) {
@@ -1521,7 +1544,7 @@
     if (window.MenuManager) {
       window.MenuManager.init({ csrfToken: CSRF_TOKEN, branches: BRANCHES, toast: showToast });
     }
-    const initPage = ["#menu", "#kas"].includes(location.hash) ? location.hash.slice(1) : "stok";
+    const initPage = location.hash === "#menu" ? "menu" : "stok";
     navigateTo(initPage);
     if (initPage === "stok") loadStok();
   </script>

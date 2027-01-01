@@ -108,6 +108,7 @@
       font-size: 13px;
       font-weight: 500;
     }
+    .sb-item[hidden], .sb-group[hidden] { display: none; }
     .sb-item:hover { background: var(--control-bg); color: var(--text-color); }
     .sb-item.active {
       background: var(--card-bg);
@@ -757,38 +758,30 @@
     .error-box { color: var(--down); background: var(--down-bg); border-radius: var(--radius); margin-bottom: 14px; }
 
     /* Modal */
+    /* Dialog: satu cangkang untuk semua popup (detail, form, konfirmasi) */
     .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(23, 23, 23, 0.45);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      z-index: 100;
-      padding: 16px;
+      position: fixed; inset: 0; z-index: 100; padding: 16px;
+      display: none; align-items: center; justify-content: center;
+      background: rgba(23, 23, 23, 0.4);
     }
-    .modal-backdrop.open { display: flex; }
+    .modal-backdrop.open { display: flex; animation: dlg-fade 120ms ease-out; }
     .modal, .modal-dialog {
       background: var(--card-bg);
       border: 1px solid var(--border-strong);
-      border-radius: 12px;
-      width: calc(100vw - 32px);
+      border-radius: 10px;
+      width: 100%;
       max-width: 880px;
-      max-height: 90vh;
+      max-height: 88vh;
       display: flex;
       flex-direction: column;
-      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.14);
       overflow: hidden;
+      animation: dlg-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
     }
-    .modal.modal-sm, .modal-dialog.modal-sm { max-width: 520px; }
+    .modal.modal-sm, .modal-dialog.modal-sm { max-width: 440px; }
     .modal.modal-export, .modal-dialog.modal-export { max-width: 780px; }
     .modal-export .modal-body { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
     .modal-head, .modal-header {
-      position: sticky;
-      top: 0;
-      z-index: 2;
       flex-shrink: 0;
-      background: var(--card-bg);
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
@@ -798,8 +791,24 @@
     }
     .modal-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
     .modal-head .sub { font-size: 12px; color: var(--text-light); margin-top: 2px; }
-    .modal-close { border: none; background: var(--control-bg); width: 28px; height: 28px; border-radius: 6px; padding: 0; }
+    .modal-close {
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+      width: 28px; height: 28px; padding: 0; border: none; border-radius: 6px;
+      background: transparent; color: var(--text-light);
+    }
+    .modal-close:hover { background: var(--control-bg); color: var(--text-color); }
     .modal-body { flex: 1 1 auto; padding: 16px 18px; overflow-y: auto; }
+    .modal-text { font-size: 13px; color: var(--text-muted); line-height: 1.5; }
+    .modal-footer, .modal-body .export-footer {
+      display: flex; justify-content: flex-end; align-items: center; gap: 8px;
+      padding: 12px 18px; border-top: 1px solid var(--border-color); background: var(--bg-color);
+    }
+    .modal-body .export-footer { margin: 16px -18px -16px; }
+    @keyframes dlg-fade { from { opacity: 0; } }
+    @keyframes dlg-in { from { opacity: 0; transform: translateY(8px); } }
+    @media (prefers-reduced-motion: reduce) {
+      .modal-backdrop.open, .modal, .modal-dialog { animation: none; }
+    }
 
     /* Neutral Frappe Detail Surfaces (Unslopped) */
     .meta-grid {
@@ -969,7 +978,6 @@
       font-weight: 500;
       padding: 8px 12px;
       border-radius: 8px;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
     }
 
     /* Search-Suggest Multi-Item Picker */
@@ -1066,7 +1074,7 @@
       .topbar { padding: 4px 12px; }
       .content { padding: 14px 12px 48px; }
       .modal-backdrop { padding: 0; align-items: flex-end; }
-      .modal, .modal-dialog { width: 100%; max-height: 92vh; border-radius: 14px 14px 0 0; }
+      .modal, .modal-dialog { max-height: 92vh; border-radius: 12px 12px 0 0; }
       .pay-summary { grid-template-columns: 1fr; }
       .kpi-val { font-size: 19px; }
     }
@@ -1089,8 +1097,9 @@
         <div class="sb-group">Inventori</div>
         <button type="button" class="sb-item" data-page="bahan-baku" data-group="Inventori" data-title="Bahan Baku & Stok"></button>
         <button type="button" class="sb-item" data-page="menu" data-group="Inventori" data-title="Menu POS"></button>
-        <div class="sb-group">Keuangan</div>
-        <button type="button" class="sb-item" data-page="kas" data-group="Keuangan" data-title="Kas & Mutasi"></button>
+        <!-- Kas & Mutasi disembunyikan sementara; hapus atribut hidden untuk menampilkan lagi -->
+        <div class="sb-group" hidden>Keuangan</div>
+        <button type="button" class="sb-item" data-page="kas" data-group="Keuangan" data-title="Kas & Mutasi" hidden></button>
       </nav>
       <div class="sb-foot">
         <div class="sb-user-name">{{ user_fullname }}</div>
@@ -1417,7 +1426,7 @@
   <div class="chart-tooltip" id="chartTooltip"></div>
   <div id="toastWrap" aria-live="polite"></div>
 
-  <div class="modal-backdrop" id="detailModal" role="dialog" aria-modal="true">
+  <div class="modal-backdrop" id="detailModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal modal-dialog" id="modalDialog">
       <div class="modal-head modal-header">
         <div>
@@ -1430,14 +1439,14 @@
     </div>
   </div>
 
-  <div class="modal-backdrop" id="confirmModal" style="z-index:140;" role="dialog" aria-modal="true">
-    <div class="modal modal-dialog" style="max-width:400px;">
+  <div class="modal-backdrop" id="confirmModal" style="z-index:140;" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal modal-dialog modal-sm">
       <div class="modal-head modal-header">
         <h3 id="confirmTitle">Konfirmasi</h3>
         <button class="modal-close" id="confirmCloseBtn" type="button" aria-label="Tutup"></button>
       </div>
-      <div class="modal-body" id="confirmMessage" style="font-size:13px;color:var(--text-muted);line-height:1.5;"></div>
-      <div class="export-footer" style="margin-top:0;padding:12px 18px;background:#FBFBFB;">
+      <div class="modal-body modal-text" id="confirmMessage"></div>
+      <div class="modal-footer">
         <button type="button" id="confirmCancelBtn">Batal</button>
         <button type="button" class="primary" id="confirmOkBtn">Ya</button>
       </div>
@@ -1640,7 +1649,7 @@
       el.className = "toast-item";
       el.textContent = msg;
       wrap.appendChild(el);
-      setTimeout(() => el.remove(), 2200);
+      setTimeout(() => el.remove(), Math.max(2200, String(msg).length * 60));
     }
 
     async function copyToClipboard(text) {
@@ -2540,7 +2549,6 @@
 
       const sumQty = filtered.reduce((a, r) => a + Number(r.qty_sold || 0), 0);
       const sumRev = filtered.reduce((a, r) => a + Number(r.total_revenue || 0), 0);
-      const denom = sumRev || 1;
 
       wrap.innerHTML = `
         <table>
@@ -2550,7 +2558,6 @@
               <th>Kategori</th>
               <th class="num">Qty Terjual</th>
               <th class="num">Omzet</th>
-              <th class="num">Kontribusi %</th>
               <th class="chev-col"></th>
             </tr>
           </thead>
@@ -2563,7 +2570,6 @@
                   <td>${esc(p.item_group || "-")}</td>
                   <td class="num">${fmtNum(p.qty_sold)}</td>
                   <td class="num">${fmtRp(rev)}</td>
-                  <td class="num">${((rev / denom) * 100).toFixed(1)}%</td>
                   <td class="chev-col">${svgIcon("chevron-right", 14, "row-chevron")}</td>
                 </tr>`;
             }).join("")}
@@ -2573,7 +2579,6 @@
               <td colspan="2">Total (${fmtNum(filtered.length)} produk)</td>
               <td class="num">${fmtNum(sumQty)}</td>
               <td class="num">${fmtRp(sumRev)}</td>
-              <td class="num">100.0%</td>
               <td class="chev-col"></td>
             </tr>
           </tfoot>
@@ -3370,7 +3375,7 @@
 
       if (isPending) {
         $("cashVerifyBtn").addEventListener("click", async () => {
-          if (!confirm("Verifikasi & kunci mutasi kas ini?")) return;
+          if (!(await showConfirm({ title: "Verifikasi Mutasi", message: "Mutasi dikunci setelah diverifikasi dan tidak bisa diubah lagi.", confirmText: "Verifikasi" }))) return;
           const btn = $("cashVerifyBtn");
           setBtnLoading(btn, true, "Memverifikasi...");
           try {
@@ -3384,7 +3389,7 @@
             closeModal();
             loadKas();
           } catch (err) {
-            alert(err.message || err);
+            showToast(err.message || String(err));
           } finally {
             setBtnLoading(btn, false);
           }
@@ -3472,7 +3477,7 @@
       $("cashMutForm").addEventListener("submit", async (ev) => {
         ev.preventDefault();
         const numAmt = parseRupiahDigits($("cmAmount").value);
-        if (numAmt <= 0) { alert("Nominal harus lebih besar dari Rp 0."); amtEl.focus(); return; }
+        if (numAmt <= 0) { showToast("Nominal harus lebih besar dari Rp 0."); amtEl.focus(); return; }
         const btn = $("cmSubmitBtn");
         setBtnLoading(btn, true, "Menyimpan...");
         try {
@@ -3509,7 +3514,7 @@
           closeModal();
           loadKas();
         } catch (err) {
-          alert(err.message || err);
+          showToast(err.message || String(err));
         } finally {
           setBtnLoading(btn, false);
         }
@@ -3517,6 +3522,7 @@
     }
 
     /* ============ MODAL & EXPORT ============ */
+    let _modalReturnFocus = null;
     function openModal(title, sub, bodyHtml, sizeOpt = "") {
       $("modalTitle").textContent = title;
       $("modalSub").textContent = sub;
@@ -3525,12 +3531,17 @@
       dlg.classList.remove("modal-sm", "modal-export");
       if (sizeOpt === true || sizeOpt === "modal-sm") dlg.classList.add("modal-sm");
       else if (sizeOpt === "modal-export") dlg.classList.add("modal-export");
+      _modalReturnFocus = document.activeElement;
       $("detailModal").classList.add("open");
       document.body.classList.add("modal-open");
+      const first = $("modalBody").querySelector("input:not([type=hidden]):not([type=file]):not([disabled]), textarea");
+      (first || $("modalCloseBtn")).focus({ preventScroll: true });
     }
     function closeModal() {
       $("detailModal").classList.remove("open");
       document.body.classList.remove("modal-open");
+      if (_modalReturnFocus && _modalReturnFocus.isConnected) _modalReturnFocus.focus({ preventScroll: true });
+      _modalReturnFocus = null;
     }
 
     function exportPeriodSlug() {
@@ -3873,7 +3884,9 @@
     $("confirmOkBtn").addEventListener("click", () => closeConfirm(true));
     $("confirmModal").addEventListener("click", (e) => { if (e.target === $("confirmModal")) closeConfirm(false); });
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && $("confirmModal").classList.contains("open")) closeConfirm(false);
+      if (e.key !== "Escape") return;
+      if ($("confirmModal").classList.contains("open")) closeConfirm(false);
+      else if ($("detailModal").classList.contains("open")) closeModal();
     });
 
     $("modalCloseBtn").addEventListener("click", closeModal);
