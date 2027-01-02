@@ -230,25 +230,39 @@ def _pos_invoices(ctx, menus, until):
 
 
 def _returns(ctx, invoices):
+    """Retur penuh atas 5 invoice tunai Dine In/Takeaway tanpa diskon (tanggal sama, malam hari)."""
     from erpnext.controllers.sales_and_purchase_return import make_return_doc
 
-    docs = [frappe.get_doc("POS Invoice", n) for n in rng.sample(invoices, min(40, len(invoices)))]
-    picks = [i for i in docs if i.custom_order_source in ("Dine In", "Takeaway") and len(i.items) >= 1 and getdate(i.posting_date) < ctx.d0]
-    for inv in picks[:5]:
-        r = make_return_doc("POS Invoice", inv.name)
-        r.posting_date, r.set_posting_time, r.posting_time = inv.posting_date, 1, "21:30:00"
-        r.remarks = f"{TAG} Retur"
-        r.items = r.items[:1]
-        r.items[0].qty = -1
-        r.calculate_taxes_and_totals()
-        r.set("payments", [])
-        r.append("payments", {
-            "mode_of_payment": "Cash", "amount": r.grand_total,
-            "account": frappe.db.get_value("Mode of Payment Account", {"parent": "Cash", "company": ctx.company}, "default_account"),
-        })
-        r.flags.ignore_permissions = True
-        r.insert()
-        r.submit()
+    docs = [frappe.get_doc("POS Invoice", n) for n in rng.sample(invoices, min(60, len(invoices)))]
+    picks = [
+        i for i in docs
+        if i.custom_order_source in ("Dine In", "Takeaway") and not flt(i.discount_amount)
+        and not flt(i.get("custom_shipping_fee")) and getdate(i.posting_date) < ctx.d0
+        and any(p.mode_of_payment == "Cash" and flt(p.amount) > 0 for p in i.payments) and not flt(i.change_amount)
+    ]
+    made = 0
+    for inv in picks:
+        if made >= 5:
+            break
+        frappe.db.savepoint("ret")
+        try:
+            r = make_return_doc("POS Invoice", inv.name)
+            r.posting_date, r.set_posting_time, r.posting_time = inv.posting_date, 1, "21:30:00"
+            r.remarks = f"{TAG} Retur"
+            r.calculate_taxes_and_totals()
+            r.set("payments", [])
+            r.append("payments", {
+                "mode_of_payment": "Cash", "amount": r.grand_total,
+                "account": frappe.db.get_value("Mode of Payment Account", {"parent": "Cash", "company": ctx.company}, "default_account"),
+            })
+            r.flags.ignore_permissions = True
+            r.insert()
+            r.submit()
+            made += 1
+        except Exception as e:
+            frappe.db.rollback(save_point="ret")
+            _log(f"skip retur {inv.name}: {str(e)[:140]}")
+    _log(f"{made} retur")
 
 
 def _drafts(ctx, menus):
