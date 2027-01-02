@@ -212,6 +212,7 @@ def _pos_invoices(ctx, menus, until):
     for d, n in counts.items():
         if d > until or frappe.db.exists("POS Invoice", {"posting_date": d, "remarks": ["like", f"{TAG}%"]}):
             continue
+        _log(f"hari {d}: opening={frappe.db.sql('select status from `tabPOS Opening Entry` where pos_profile=%s', BRANCH)}")
         hours = sorted(rng.choices(range(9, 22), weights=[2, 3, 6, 9, 6, 3, 2, 3, 5, 8, 6, 3, 1], k=n))
         if d == ctx.d0:
             hours = [min(h, max(now_h - 1, 9)) for h in hours]
@@ -231,8 +232,9 @@ def _pos_invoices(ctx, menus, until):
 def _returns(ctx, invoices):
     from erpnext.controllers.sales_and_purchase_return import make_return_doc
 
-    picks = [i for i in invoices if i.custom_order_source in ("Dine In", "Takeaway") and len(i.items) >= 1 and i.posting_date < ctx.d0]
-    for inv in rng.sample(picks, min(5, len(picks))):
+    docs = [frappe.get_doc("POS Invoice", n) for n in rng.sample(invoices, min(40, len(invoices)))]
+    picks = [i for i in docs if i.custom_order_source in ("Dine In", "Takeaway") and len(i.items) >= 1 and getdate(i.posting_date) < ctx.d0]
+    for inv in picks[:5]:
         r = make_return_doc("POS Invoice", inv.name)
         r.posting_date, r.set_posting_time, r.posting_time = inv.posting_date, 1, "21:30:00"
         r.remarks = f"{TAG} Retur"
@@ -426,22 +428,26 @@ def _close_yesterday(ctx, opening):
 
 
 # ---------------------------------------------------------------- orkestrasi
-def run(force=0):
+def run(force=0, resume=0):
+    """resume=1: lanjutkan seed yang terputus (stok, customer, dan kas kemarin sudah ada)."""
     frappe.set_user("Administrator")
     ctx = _ctx()
-    if frappe.db.count("POS Invoice", {"pos_profile": BRANCH}) and not int(force):
+    if frappe.db.count("POS Invoice", {"pos_profile": BRANCH}) and not (int(force) or int(resume)):
         frappe.throw("POS Merdeka sudah punya POS Invoice. Bersihkan dulu (wipe_transactions) atau jalankan dengan force=1.")
     menus = _menus()
     bb = _bahan_baku()
-    _log("customers"); _customers(); frappe.db.commit()
-    _log("stock"); _stock(ctx, bb); frappe.db.commit()
     yday = add_days(ctx.d0, -1)
-    _log("opening kemarin")
-    opening = _opening(ctx, f"{yday} 07:00:00", 500000, start=f"{ctx.d0} 00:01:00")
-    frappe.db.commit()
+    if int(resume):
+        opening = frappe.get_doc("POS Opening Entry", {"pos_profile": BRANCH, "status": "Open"})
+    else:
+        _log("customers"); _customers(); frappe.db.commit()
+        _log("stock"); _stock(ctx, bb); frappe.db.commit()
+        _log("opening kemarin")
+        opening = _opening(ctx, f"{yday} 07:00:00", 500000, start=f"{ctx.d0} 00:01:00")
+        frappe.db.commit()
     _log("pos invoices s/d kemarin")
     made = _pos_invoices(ctx, menus, yday)
-    _log(f"{len(made)} invoice"); _returns(ctx, made); frappe.db.commit()
+    _log(f"{len(made)} invoice"); _returns(ctx, frappe.get_all("POS Invoice", filters={"pos_profile": BRANCH, "docstatus": 1, "is_return": 0}, pluck="name")); frappe.db.commit()
     _log("pre-order & tagihan"); _preorders(ctx, menus)
     _log("mutasi kas"); _cash_mutations(ctx)
     _log("tutup kas kemarin (konsolidasi)"); _close_yesterday(ctx, opening)
