@@ -2186,6 +2186,8 @@ def _build_stock_sheet(data, start_date, end_date, warehouse):
                 "damaged_qty": 0.0, "wasted_qty": 0.0, "menu_breakdown": [], "menu_count": 0,
             }
         row["kirim_code"] = it["name"]
+        if it["item_name"]:
+            row["item_name"] = it["item_name"]
 
     # Lembar ini hanya untuk Item Group Bahan Baku; kode lain (menu, sisa data lama) tidak ditampilkan.
     rows = {c: r for c, r in rows.items() if c in catalog_codes}
