@@ -247,7 +247,8 @@ def _returns(ctx, invoices):
         frappe.db.savepoint("ret")
         try:
             r = make_return_doc("POS Invoice", inv.name)
-            r.posting_date, r.set_posting_time, r.posting_time = inv.posting_date, 1, "21:30:00"
+            r.posting_date, r.set_posting_time = inv.posting_date, 1
+            r.posting_time = f"{min(23, int(str(inv.posting_time)[:2]) + 1):02d}:{str(inv.posting_time)[3:5]}:00"
             r.remarks = f"{TAG} Retur"
             r.calculate_taxes_and_totals()
             r.set("payments", [])
@@ -271,6 +272,12 @@ def _drafts(ctx, menus):
 
 
 # ---------------------------------------------------------------- pre-order & tagihan
+def _rate(code):
+    from custom_erp.setup.pos_hooks import _get_official_item_price
+
+    return _get_official_item_price(code, "Standard Selling")
+
+
 def _so(ctx, customer, trans_off, deliv_off, items, time=None, note=None, submit=True):
     so = frappe.new_doc("Sales Order")
     so.update({
@@ -280,8 +287,12 @@ def _so(ctx, customer, trans_off, deliv_off, items, time=None, note=None, submit
     })
     _set(so, custom_delivery_time=time, custom_order_note=note)
     for code, qty in items.items():
-        so.append("items", {"item_code": code, "qty": qty, "delivery_date": so.delivery_date, "warehouse": ctx.wh})
+        so.append("items", {"item_code": code, "qty": qty, "rate": _rate(code), "price_list_rate": _rate(code),
+                            "delivery_date": so.delivery_date, "warehouse": ctx.wh})
     so.set_missing_values()
+    for it in so.items:
+        it.rate = it.price_list_rate = _rate(it.item_code)
+    so.calculate_taxes_and_totals()
     so.flags.ignore_permissions = True
     so.insert()
     if submit:
@@ -368,8 +379,11 @@ def _preorders(ctx, menus):
         })
         _set(si, custom_order_source="Takeaway")
         for code, qty in basket(2).items():
-            si.append("items", {"item_code": code, "qty": qty, "warehouse": ctx.wh})
+            si.append("items", {"item_code": code, "qty": qty, "rate": _rate(code), "warehouse": ctx.wh})
         si.set_missing_values()
+        for it in si.items:
+            it.rate = _rate(it.item_code)
+        si.calculate_taxes_and_totals()
         si.flags.ignore_permissions = True
         si.insert()
         si.submit()
