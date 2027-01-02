@@ -127,11 +127,13 @@ def _real_stock(ctx, bb):
 
 
 # ---------------------------------------------------------------- POS
-def _opening(ctx, at, amount):
+def _opening(ctx, at, amount, start=None):
+    """`start`: ERPNext hanya menerima POS Invoice bila period_start_date = hari ini, jadi untuk pengisian
+    data lama kas dibuka 'hari ini' dulu, lalu diubah ke jam buka sebenarnya sebelum ditutup."""
     user = "m-kasir@sarimaya.id"
     doc = frappe.get_doc({
         "doctype": "POS Opening Entry", "pos_profile": BRANCH, "company": ctx.company, "user": user,
-        "period_start_date": at, "posting_date": str(getdate(at)),
+        "period_start_date": start or at, "posting_date": str(getdate(at)),
         "balance_details": [{"mode_of_payment": "Cash", "opening_amount": amount}],
     })
     doc.flags.ignore_permissions = True
@@ -400,6 +402,8 @@ def _cash_pending(ctx):
 def _close_yesterday(ctx, opening):
     from erpnext.accounts.doctype.pos_closing_entry.pos_closing_entry import make_closing_entry_from_opening
 
+    frappe.db.set_value("POS Opening Entry", opening.name, "period_start_date", f"{add_days(ctx.d0, -1)} 07:00:00")
+    opening = frappe.get_doc("POS Opening Entry", opening.name)
     c = make_closing_entry_from_opening(opening)
     c.period_end_date = f"{add_days(ctx.d0, -1)} 22:30:00"
     c.posting_date = str(add_days(ctx.d0, -1))
@@ -426,7 +430,7 @@ def run(force=0):
     _log("stock"); _stock(ctx, bb); frappe.db.commit()
     yday = add_days(ctx.d0, -1)
     _log("opening kemarin")
-    opening = _opening(ctx, f"{yday} 07:00:00", 500000)
+    opening = _opening(ctx, f"{yday} 07:00:00", 500000, start=f"{ctx.d0} 00:01:00")
     frappe.db.commit()
     _log("pos invoices s/d kemarin")
     made = _pos_invoices(ctx, menus, yday)
