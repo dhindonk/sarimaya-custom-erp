@@ -139,7 +139,8 @@ def _opening(ctx, at, amount, start=None):
     doc.flags.ignore_permissions = True
     doc.insert()
     doc.submit()
-    frappe.db.set_value("POS Opening Entry", doc.name, "creation", at, update_modified=False)
+    # kasir pemilik shift: ERPNext mengisi user/owner dengan user sesi, padahal penutupan kas mencocokkan keduanya
+    frappe.db.sql("UPDATE `tabPOS Opening Entry` SET creation=%s, `user`=%s, owner=%s WHERE name=%s", (at, user, user, doc.name))
     return frappe.get_doc("POS Opening Entry", doc.name)
 
 
@@ -441,9 +442,17 @@ def _close_yesterday(ctx, opening):
     from erpnext.accounts.doctype.pos_closing_entry.pos_closing_entry import make_closing_entry_from_opening
 
     frappe.db.set_value("POS Opening Entry", opening.name, "period_start_date", f"{add_days(ctx.d0, -1)} 07:00:00")
+    frappe.db.sql("UPDATE `tabPOS Invoice` SET owner=%s WHERE remarks LIKE %s", ("m-kasir@sarimaya.id", f"{TAG}%"))
     opening = frappe.get_doc("POS Opening Entry", opening.name)
-    c = make_closing_entry_from_opening(opening)
-    c.period_end_date = f"{add_days(ctx.d0, -1)} 22:30:00"
+    # builder memakai waktu sekarang sebagai akhir periode; kas kemarin harus berakhir 22:30
+    real = frappe.utils.get_datetime
+    end = f"{add_days(ctx.d0, -1)} 22:30:00"
+    frappe.utils.get_datetime = lambda *a, **k: real(end) if not a and not k else real(*a, **k)
+    try:
+        c = make_closing_entry_from_opening(opening)
+    finally:
+        frappe.utils.get_datetime = real
+    c.period_end_date = end
     c.posting_date = str(add_days(ctx.d0, -1))
     for row in c.payment_reconciliation:
         if row.mode_of_payment == "Cash":
