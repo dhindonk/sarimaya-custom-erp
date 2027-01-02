@@ -1830,7 +1830,7 @@ def _query_raw_material_report_data(start_date, end_date, pos_profile, warehouse
             )
         base = {}
         for br in latest:
-            code = _norm_code(br["item_code"])
+            code = br["item_code"]  # Branch Daily Stock sudah menyimpan kode ternormalisasi; jangan dinormalisasi lagi
             rec = base.setdefault(code, {"qty": 0.0, "date": br["posting_date"]})
             rec["qty"] += flt(br["real_stock"])
         for mv in moves:
@@ -2173,8 +2173,10 @@ def _build_stock_sheet(data, start_date, end_date, warehouse):
     )
 
     rows = {r["item_code"]: r for r in data["rows"]}
+    catalog_codes = set()
     for it in catalog:
         code = _norm_code(it["name"])
+        catalog_codes.add(code)
         row = rows.get(code)
         if not row:
             row = rows[code] = {
@@ -2185,10 +2187,10 @@ def _build_stock_sheet(data, start_date, end_date, warehouse):
             }
         row["kirim_code"] = it["name"]
 
+    # Lembar ini hanya untuk Item Group Bahan Baku; kode lain (menu, sisa data lama) tidak ditampilkan.
+    rows = {c: r for c, r in rows.items() if c in catalog_codes}
     single_day = start_date == end_date
     editable = bool(warehouse) and single_day and start_date == str(frappe.utils.today())
-    for r in rows.values():
-        r.setdefault("kirim_code", r["item_code"] if frappe.db.exists("Item", r["item_code"]) else None)
 
     kirim = _kirim_map(warehouse, start_date, [r["kirim_code"] for r in rows.values() if r["kirim_code"]]) if editable else {}
     po = _preorder_qty(start_date, end_date, warehouse)

@@ -1341,7 +1341,7 @@ def _stock_sheet_export_data():
 
     cols = [
         {"label": "No", "width": 6, "left": False, "value": lambda r, i: i + 1},
-        {"label": "Nama Menu", "width": 30, "left": True, "value": lambda r, _i: r["item_name"] or r["item_code"]},
+        {"label": "Nama Item", "width": 30, "left": True, "value": lambda r, _i: r["item_name"] or r["item_code"]},
         {"label": "Satuan", "width": 10, "left": True, "value": lambda r, _i: r.get("uom") or ""},
         {"label": "Stok Sebelumnya", "width": 16, "left": False, "value": num("opening_stock")},
         {"label": "Stok Kirim", "width": 12, "left": False, "value": num("stock_in")},
@@ -1364,7 +1364,7 @@ def _stock_sheet_export_data():
     }
     totals = []
     for c in cols:
-        if c["label"] == "Nama Menu":
+        if c["label"] == "Nama Item":
             totals.append("TOTAL")
         elif c["label"] in sums:
             totals.append(sum(flt(r.get(sums[c["label"]])) for r in rows))
