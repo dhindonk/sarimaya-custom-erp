@@ -165,9 +165,11 @@ def _pos_invoice(ctx, menus, date, time, source, draft=False):
         _set(doc, custom_shipping_fee=rng.choice([5000, 10000]))
     for code, qty in lines.items():
         doc.append("items", {"item_code": code, "qty": qty})
+    from custom_erp.setup.pos_hooks import sync_channel_price_list_and_override
+
+    sync_channel_price_list_and_override(doc)  # isi harga sesuai price list channel (sama dengan saat validate)
     if rng.random() < 0.08 and doc.items:  # harga diturunkan kasir (override)
-        base = next(m["rate"] for m in menus if m["name"] == doc.items[0].item_code)
-        doc.items[0].rate = max(1000, flt(base) - 2000)
+        doc.items[0].rate = max(1000, flt(doc.items[0].rate) - 2000)
     if rng.random() < 0.07:
         doc.apply_discount_on = "Grand Total"
         doc.discount_amount = rng.choice([2000, 3000, 5000])
