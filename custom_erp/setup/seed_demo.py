@@ -241,10 +241,11 @@ def _returns(ctx, invoices):
         r.items = r.items[:1]
         r.items[0].qty = -1
         r.calculate_taxes_and_totals()
-        for p in r.payments:
-            p.amount = 0
-        paid_row = next((p for p in r.payments if p.mode_of_payment == "Cash"), r.payments[0])
-        paid_row.amount = r.grand_total
+        r.set("payments", [])
+        r.append("payments", {
+            "mode_of_payment": "Cash", "amount": r.grand_total,
+            "account": frappe.db.get_value("Mode of Payment Account", {"parent": "Cash", "company": ctx.company}, "default_account"),
+        })
         r.flags.ignore_permissions = True
         r.insert()
         r.submit()
