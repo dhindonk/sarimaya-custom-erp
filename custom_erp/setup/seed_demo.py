@@ -170,7 +170,7 @@ def _pos_invoice(ctx, menus, date, time, source, draft=False):
     sync_channel_price_list_and_override(doc)  # isi harga sesuai price list channel (sama dengan saat validate)
     if rng.random() < 0.08 and doc.items:  # harga diturunkan kasir (override)
         doc.items[0].rate = max(1000, flt(doc.items[0].rate) - 2000)
-    if rng.random() < 0.07:
+    if rng.random() < 0.07 and flt(doc.total) > 30000:
         doc.apply_discount_on = "Grand Total"
         doc.discount_amount = rng.choice([2000, 3000, 5000])
     doc.calculate_taxes_and_totals()
@@ -218,7 +218,12 @@ def _pos_invoices(ctx, menus, until):
         for h in hours:
             src = rng.choices(["Dine In", "Takeaway", "GoFood", "GrabFood", "ShopeeFood"], [25, 15, 20, 20, 20])[0]
             t = f"{h:02d}:{rng.randint(0, 59):02d}:{rng.randint(0, 59):02d}"
-            made.append(_pos_invoice(ctx, menus, d, t, src))
+            frappe.db.savepoint("inv")
+            try:
+                made.append(_pos_invoice(ctx, menus, d, t, src))
+            except Exception as e:  # satu invoice gagal tidak boleh menghentikan seluruh seed
+                frappe.db.rollback(save_point="inv")
+                _log(f"skip invoice {d} {src}: {str(e)[:140]}")
         frappe.db.commit()
     return made
 
