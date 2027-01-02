@@ -312,19 +312,22 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 6px;
       background: var(--card-bg);
       border: 1px solid var(--border-color);
       border-radius: var(--radius);
-      padding: 7px 10px;
+      padding: 6px 8px;
       margin-bottom: 8px;
       flex-shrink: 0;
     }
-    .lt-left { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1 1 320px; }
-    .lt-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    .dd-slot { min-width: 148px; flex: 0 1 175px; }
-    .dd-slot.wide { min-width: 195px; flex: 0 1 220px; }
-    .range-slot { display: none; min-width: 210px; flex: 0 1 230px; position: relative; }
+    .lt-left { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; }
+    .lt-right { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; white-space: nowrap; }
+    .dd-slot { min-width: 104px; flex: 0 1 140px; }
+    .dd-slot.wide { min-width: 130px; flex: 0 1 170px; }
+    .range-slot { display: none; min-width: 170px; flex: 0 1 190px; position: relative; }
+    @media (max-width: 1180px) {
+      .lt-left, .lt-right { flex-wrap: wrap; }
+    }
     .range-slot.active { display: block; }
 
     /* Search Box */
@@ -332,9 +335,9 @@
       position: relative;
       display: inline-flex;
       align-items: center;
-      min-width: 200px;
-      flex: 1 1 220px;
-      max-width: 300px;
+      min-width: 130px;
+      flex: 1 1 170px;
+      max-width: 210px;
       height: 32px;
     }
     .search-box .sb-icon { position: absolute; left: 10px; color: var(--text-light); pointer-events: none; display: inline-flex; }
@@ -509,7 +512,7 @@
       border: 1px solid var(--border-strong);
       border-radius: var(--radius);
     }
-    .sort-seg .sort-wrap { width: 112px; height: 100%; }
+    .sort-seg .sort-wrap { width: 104px; height: 100%; }
     .sort-seg .frappe-select { height: 100%; }
     .sort-seg .fs-trigger { height: 100%; border: none; border-radius: 7px 0 0 7px; background: transparent; padding: 0 10px; }
     .sort-seg .fs-trigger:hover { background: var(--control-hover); }
@@ -1144,9 +1147,6 @@
               <div class="dd-slot" id="rBranchSlot"></div>
               <button type="button" class="icon-btn" id="rResetBtn" title="Reset Filter" aria-label="Reset Filter"></button>
             </div>
-            <div class="lt-right">
-              <span class="kpi-sub" id="ringkasanRangeLabel">Periode: Memuat...</span>
-            </div>
           </div>
 
           <div class="grid-4">
@@ -1232,7 +1232,6 @@
                 <div class="sort-wrap" id="productSortSelect"></div>
                 <button type="button" class="sort-dir-btn" id="productSortDir" data-dir="desc"></button>
               </div>
-              <span class="kpi-sub" id="prodRangeLabel">Periode: -</span>
             </div>
           </div>
 
@@ -1266,7 +1265,6 @@
             </div>
             <div class="lt-right">
               <span class="kpi-sub" id="invoiceCountLabel">0 dari 0 transaksi</span>
-              <span class="kpi-sub" id="txRangeLabel">Periode: -</span>
             </div>
           </div>
 
@@ -1309,7 +1307,6 @@
             </div>
             <div class="lt-right">
               <span class="kpi-sub" id="poCountLabel">0 menu</span>
-              <span class="kpi-sub" id="poRangeLabel"></span>
             </div>
           </div>
 
@@ -1347,7 +1344,6 @@
             <div class="lt-right">
               <span class="kpi-sub" id="rmHint"></span>
               <span class="kpi-sub" id="rmCountLabel">0 bahan</span>
-              <span class="kpi-sub" id="rmRangeLabel">Periode: -</span>
             </div>
           </div>
 
@@ -1365,11 +1361,6 @@
 
         <!-- PAGE 6: KAS & MUTASI -->
         <section id="page-kas" class="page-view">
-          <div class="page-title-row">
-            <h1>Kas &amp; Mutasi</h1>
-            <div class="sub" id="cashPeriodCaption">Saldo kas cabang &amp; riwayat mutasi</div>
-          </div>
-
           <div class="local-toolbar">
             <div class="lt-left">
               <div class="dd-slot" id="kPeriodSlot"></div>
@@ -2380,7 +2371,6 @@
         state.ringkasan.data = d;
         state.ringkasan.loaded = true;
         const dr = d.date_range || {};
-        $("ringkasanRangeLabel").textContent = `Periode: ${formatDateRangeId(dr.start_date, dr.end_date)}`;
 
         const s = d.sales_summary || {};
         const g = d.growth || {};
@@ -2487,7 +2477,6 @@
         state.produk.data = d;
         state.produk.loaded = true;
         const dr = d.date_range || {};
-        $("prodRangeLabel").textContent = `Periode: ${formatDateRangeId(dr.start_date, dr.end_date)}`;
         renderProduk();
       } catch (err) {
         wrap.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
@@ -2639,7 +2628,6 @@
         state.transaksi.hasMore = Boolean(d.has_more);
         state.transaksi.total = Number(d.total_count ?? state.transaksi.rows.length);
         state.transaksi.loaded = true;
-        $("txRangeLabel").textContent = `Filter: ${fTransaksi.periodDD.label} · ${fTransaksi.branchDD.label}`;
         renderTransaksi();
       } catch (err) {
         wrap.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
@@ -3017,7 +3005,6 @@
         state.bahanBaku.data = d;
         state.bahanBaku.loaded = true;
         const dr = d.date_range || {};
-        $("rmRangeLabel").textContent = `Periode: ${formatDateRangeId(dr.start_date, dr.end_date)}`;
         renderBahanBaku();
       } catch (err) {
         wrap.innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
@@ -3303,8 +3290,6 @@
                 </div>`;
             }).join("")
           : `<div class="card"><div class="empty">Belum ada POS Profile aktif.</div></div>`;
-
-        $("cashPeriodCaption").textContent = `Periode: ${formatDateRangeId(m.from_date, m.to_date)} · Klik baris untuk detail & verifikasi`;
         $("cashPeriodGrid").innerHTML = `
           <div class="cash-period-box"><div class="lbl">Saldo Awal Periode</div><div class="val num">${fmtRp(m.opening_cash_balance)}</div></div>
           <div class="cash-period-box"><div class="lbl">Total Masuk</div><div class="val num in">${fmtRp(m.period_cash_in)}</div></div>

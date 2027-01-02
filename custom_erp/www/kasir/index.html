@@ -139,13 +139,16 @@
     button.icon-btn:hover { background: var(--control-hover); color: var(--text-color); }
 
     .local-toolbar {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;
       background: var(--card-bg); border: 1px solid var(--border-color); border-radius: var(--radius);
-      padding: 7px 10px; margin-bottom: 8px; flex-shrink: 0;
+      padding: 6px 8px; margin-bottom: 8px; flex-shrink: 0;
     }
-    .lt-left { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1 1 320px; }
-    .lt-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    .dd-slot { min-width: 148px; flex: 0 1 182px; }
+    .lt-left { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; }
+    .lt-right { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; white-space: nowrap; }
+    .dd-slot { min-width: 104px; flex: 0 1 140px; }
+    @media (max-width: 1180px) {
+      .lt-left, .lt-right { flex-wrap: wrap; }
+    }
 
     /* Topbar Soft Word-style Save Status */
     .tb-status {
@@ -201,7 +204,7 @@
     .fs-empty { padding: 12px 8px; font-size: 12px; color: var(--text-light); text-align: center; }
 
     /* NextERP Single Date Picker Popover */
-    .dp-wrap { position: relative; min-width: 168px; flex: 0 1 180px; }
+    .dp-wrap { position: relative; min-width: 140px; flex: 0 1 150px; }
     .dp-trigger {
       width: 100%; height: 32px; background: var(--control-bg); border: 1px solid transparent;
       border-radius: var(--radius); padding: 0 10px; display: inline-flex; align-items: center;
@@ -234,7 +237,7 @@
     .dp-today-btn { height: 26px; padding: 0 10px; font-size: 11.5px; }
 
     /* Search */
-    .search-box { position: relative; display: inline-flex; align-items: center; min-width: 200px; flex: 1 1 220px; max-width: 300px; height: 32px; }
+    .search-box { position: relative; display: inline-flex; align-items: center; min-width: 130px; flex: 1 1 170px; max-width: 210px; height: 32px; }
     .search-box .sb-icon { position: absolute; left: 10px; color: var(--text-light); display: inline-flex; pointer-events: none; }
     .search-box input {
       width: 100%; height: 32px; padding: 0 28px 0 32px; background: var(--control-bg);
@@ -512,7 +515,6 @@
             </div>
             <div class="lt-right">
               <span class="kpi-sub" id="stokCountLabel">0 item</span>
-              <span class="kpi-sub" id="stokSubLabel">Memuat...</span>
             </div>
           </div>
 
@@ -1086,7 +1088,6 @@
         stokEdits = {};
         dirtyCodes.clear();
         setSaveStatus("", "");
-        $("stokSubLabel").textContent = `${branch} · ${formatDateId(date)}`;
         renderStokTable();
       } catch (err) {
         $("stokTableWrap").innerHTML = `<div class="error-box">${esc(err.message || err)}</div>`;
