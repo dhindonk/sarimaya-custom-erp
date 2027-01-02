@@ -1219,30 +1219,24 @@
               <div class="range-slot" id="pRangeSlot"></div>
               <div class="dd-slot" id="pBranchSlot"></div>
               <div class="dd-slot" id="pChannelSlot"></div>
+              <div class="search-box">
+                <span class="sb-icon" id="prodSearchIcon"></span>
+                <input type="search" id="productSearch" placeholder="Cari produk atau kategori..." />
+                <button type="button" class="search-clear" id="productSearchClear" aria-label="Hapus pencarian"></button>
+              </div>
               <button type="button" class="icon-btn" id="pResetBtn" title="Reset Filter" aria-label="Reset Filter"></button>
             </div>
             <div class="lt-right">
+              <span class="kpi-sub" id="productCountLabel">0 produk</span>
+              <div class="sort-seg">
+                <div class="sort-wrap" id="productSortSelect"></div>
+                <button type="button" class="sort-dir-btn" id="productSortDir" data-dir="desc"></button>
+              </div>
               <span class="kpi-sub" id="prodRangeLabel">Periode: -</span>
             </div>
           </div>
 
           <div class="card table-card">
-            <div class="table-toolbar">
-              <div class="tt-left">
-                <div class="search-box">
-                  <span class="sb-icon" id="prodSearchIcon"></span>
-                  <input type="search" id="productSearch" placeholder="Cari produk atau kategori..." />
-                  <button type="button" class="search-clear" id="productSearchClear" aria-label="Hapus pencarian"></button>
-                </div>
-              </div>
-              <div class="tt-right">
-                <span class="kpi-sub" id="productCountLabel">0 produk</span>
-                <div class="sort-seg">
-                  <div class="sort-wrap" id="productSortSelect"></div>
-                  <button type="button" class="sort-dir-btn" id="productSortDir" data-dir="desc"></button>
-                </div>
-              </div>
-            </div>
             <div class="table-card-body">
               <div class="table-wrap" id="productTableWrap"><div class="empty">Memuat produk...</div></div>
             </div>
@@ -1262,27 +1256,21 @@
               <div class="range-slot" id="tRangeSlot"></div>
               <div class="dd-slot" id="tBranchSlot"></div>
               <div class="dd-slot" id="tChannelSlot"></div>
+              <div class="search-box">
+                <span class="sb-icon" id="invSearchIcon"></span>
+                <input type="search" id="invoiceSearch" placeholder="Cari no. invoice, pelanggan, kasir..." />
+                <button type="button" class="search-clear" id="invoiceSearchClear" aria-label="Hapus pencarian"></button>
+              </div>
+              <button type="button" id="invoiceSearchBtn">Cari</button>
               <button type="button" class="icon-btn" id="tResetBtn" title="Reset Filter" aria-label="Reset Filter"></button>
             </div>
             <div class="lt-right">
+              <span class="kpi-sub" id="invoiceCountLabel">0 dari 0 transaksi</span>
               <span class="kpi-sub" id="txRangeLabel">Periode: -</span>
             </div>
           </div>
 
           <div class="card table-card">
-            <div class="table-toolbar">
-              <div class="tt-left">
-                <div class="search-box">
-                  <span class="sb-icon" id="invSearchIcon"></span>
-                  <input type="search" id="invoiceSearch" placeholder="Cari no. invoice, pelanggan, kasir..." />
-                  <button type="button" class="search-clear" id="invoiceSearchClear" aria-label="Hapus pencarian"></button>
-                </div>
-                <button type="button" id="invoiceSearchBtn">Cari</button>
-              </div>
-              <div class="tt-right">
-                <span class="kpi-sub" id="invoiceCountLabel">0 dari 0 transaksi</span>
-              </div>
-            </div>
             <div class="table-card-body">
               <div class="table-wrap" id="invoiceTableWrap"><div class="empty">Memuat transaksi...</div></div>
             </div>
@@ -1312,26 +1300,20 @@
               <div class="range-slot active" id="poRangeSlot"></div>
               <div class="dd-slot" id="poBranchSlot"></div>
               <div class="dd-slot" id="poStatusSlot"></div>
+              <div class="search-box">
+                <span class="sb-icon" id="poSearchIcon"></span>
+                <input type="search" id="poSearch" placeholder="Cari menu, pelanggan, atau no. pre-order..." />
+                <button type="button" class="search-clear" id="poSearchClear" aria-label="Hapus pencarian"></button>
+              </div>
               <button type="button" class="icon-btn" id="poResetBtn" title="Reset Filter" aria-label="Reset Filter"></button>
             </div>
             <div class="lt-right">
+              <span class="kpi-sub" id="poCountLabel">0 menu</span>
               <span class="kpi-sub" id="poRangeLabel"></span>
             </div>
           </div>
 
           <div class="card table-card" id="poSheetCard">
-            <div class="table-toolbar">
-              <div class="tt-left">
-                <div class="search-box">
-                  <span class="sb-icon" id="poSearchIcon"></span>
-                  <input type="search" id="poSearch" placeholder="Cari menu, pelanggan, atau no. pre-order..." />
-                  <button type="button" class="search-clear" id="poSearchClear" aria-label="Hapus pencarian"></button>
-                </div>
-              </div>
-              <div class="tt-right">
-                <span class="kpi-sub" id="poCountLabel">0 menu</span>
-              </div>
-            </div>
             <div class="table-card-body">
               <div class="table-wrap" id="poTableWrap"><div class="empty">Memuat data...</div></div>
             </div>
@@ -1355,27 +1337,21 @@
               <div class="dd-slot" id="rmPeriodSlot"></div>
               <div class="range-slot" id="rmRangeSlot"></div>
               <div class="dd-slot" id="rmBranchSlot"></div>
+              <div class="search-box">
+                <span class="sb-icon" id="rmSearchIcon"></span>
+                <input type="search" id="rmSearch" placeholder="Cari nama atau kode bahan baku..." />
+                <button type="button" class="search-clear" id="rmSearchClear" aria-label="Hapus pencarian"></button>
+              </div>
               <button type="button" class="icon-btn" id="rmResetBtn" title="Reset Filter" aria-label="Reset Filter"></button>
             </div>
             <div class="lt-right">
+              <span class="kpi-sub" id="rmHint"></span>
+              <span class="kpi-sub" id="rmCountLabel">0 bahan</span>
               <span class="kpi-sub" id="rmRangeLabel">Periode: -</span>
             </div>
           </div>
 
           <div class="card table-card">
-            <div class="table-toolbar">
-              <div class="tt-left">
-                <div class="search-box">
-                  <span class="sb-icon" id="rmSearchIcon"></span>
-                  <input type="search" id="rmSearch" placeholder="Cari nama atau kode bahan baku..." />
-                  <button type="button" class="search-clear" id="rmSearchClear" aria-label="Hapus pencarian"></button>
-                </div>
-              </div>
-              <div class="tt-right">
-                <span class="kpi-sub" id="rmHint"></span>
-                <span class="kpi-sub" id="rmCountLabel">0 bahan</span>
-              </div>
-            </div>
             <div class="table-card-body">
               <div class="table-wrap" id="rmTableWrap"><div class="empty">Memuat bahan baku...</div></div>
             </div>
