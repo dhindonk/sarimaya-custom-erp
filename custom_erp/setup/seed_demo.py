@@ -281,7 +281,7 @@ def _rate(code):
 def _so(ctx, customer, trans_off, deliv_off, items, time=None, note=None, submit=True):
     so = frappe.new_doc("Sales Order")
     so.update({
-        "customer": customer, "company": ctx.company, "order_type": "Sales", "po_no": "SEED",
+        "customer": customer, "company": ctx.company, "order_type": "Sales", "po_no": f"SEED-{frappe.generate_hash(length=6)}",
         "transaction_date": str(add_days(ctx.d0, trans_off)), "delivery_date": str(add_days(ctx.d0, deliv_off)),
         "set_warehouse": ctx.wh, "selling_price_list": "Standard Selling",
     })
